@@ -153,6 +153,116 @@ function terapkanBranding(data) {
       if (box) box.classList.remove("has-logo");
     }
   });
+
+  // Saat logo ada: sembunyikan teks brand agar hanya gambar yang tampil
+  const sidebarHeader = document.querySelector("#sidebar .sidebar-header");
+  if (sidebarHeader) sidebarHeader.classList.toggle("logo-active", Boolean(logo));
+  const loginCard = document.querySelector("#login-view .login-card");
+  if (loginCard) loginCard.classList.toggle("logo-active", Boolean(logo));
+
+  const sidebarBrandText = document.querySelector("#sidebar .sidebar-header .brand-text");
+  if (sidebarBrandText) sidebarBrandText.classList.toggle("d-none", Boolean(logo));
+
+  // Deteksi warna logo agar bisa di-invert otomatis pada dark mode
+  analisisWarnaLogo(logo);
+}
+
+// ============================================================
+// DETEKSI WARNA LOGO
+// Logo monokrom gelap (hitam) perlu di-invert saat dark mode,
+// logo monokrom terang perlu di-invert saat light mode.
+// Logo berwarna TIDAK di-invert agar warnanya tidak rusak.
+// ============================================================
+let _logoAnalyzeToken = 0;
+
+function analisisWarnaLogo(logoUrl) {
+  const gambar = ["brand-logo-sidebar", "brand-logo-login"]
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+
+  const terapkanKelas = (kelas) => {
+    document.documentElement.classList.remove("logo-gelap", "logo-terang");
+    if (kelas) document.documentElement.classList.add(kelas);
+  };
+
+  if (!logoUrl) {
+    terapkanKelas("");
+    return;
+  }
+
+  const token = ++_logoAnalyzeToken;
+
+  function hitungDariGambar(imgEl) {
+    try {
+      const ukuran = 48;
+      const canvas = document.createElement("canvas");
+      canvas.width = ukuran;
+      canvas.height = ukuran;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return null;
+
+      ctx.drawImage(imgEl, 0, 0, ukuran, ukuran);
+      const { data } = ctx.getImageData(0, 0, ukuran, ukuran);
+
+      let totalPiksel = 0;
+      let totalTerang = 0;
+      let totalSangatGelap = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = data[i + 3];
+        if (a < 40) continue; // abaikan piksel transparan
+
+        totalPiksel++;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum > 180) totalTerang++;
+        if (lum < 45) totalSangatGelap++;
+      }
+
+      if (totalPiksel === 0) return null;
+
+      const rasioTerang = totalTerang / totalPiksel;
+      const rasioGelap = totalSangatGelap / totalPiksel;
+
+      // Dominasi gelap: mayoritas piksel hitam pekat sehingga tak terlihat
+      // di dark mode. Inversi akan menjadikannya putih (aksen warna tetap
+      // terjaga berkat hue-rotate 180deg).
+      if (rasioGelap > 0.45) return "gelap";
+      if (rasioTerang > 0.55) return "terang";
+      return "netral";
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const selesai = (hasil) => {
+    if (token !== _logoAnalyzeToken) return;
+    if (!hasil) return terapkanKelas("");
+    if (hasil === "gelap") terapkanKelas("logo-gelap");
+    else if (hasil === "terang") terapkanKelas("logo-terang");
+    else terapkanKelas("");
+  };
+
+  let sudahDicoba = false;
+  for (const img of gambar) {
+    if (img.complete && img.naturalWidth > 0) {
+      const hasil = hitungDariGambar(img);
+      if (hasil) {
+        sudahDicoba = true;
+        return selesai(hasil);
+      }
+    }
+  }
+
+  if (!sudahDicoba && gambar.length > 0) {
+    gambar[0].addEventListener(
+      "load",
+      () => selesai(hitungDariGambar(gambar[0])),
+      { once: true }
+    );
+  }
 }
 
 async function muatBrandingAwal() {
@@ -211,6 +321,7 @@ function initTheme() {
     document.documentElement.setAttribute("data-theme", next);
     localStorage.setItem("pandawa_theme", next);
     updateThemeIcon(next);
+    // Kelas logo-gelap/logo-terang tetap berlaku; CSS memilih filter sesuai tema aktif
   });
 
   const btnFs = document.getElementById("btn-fullscreen");

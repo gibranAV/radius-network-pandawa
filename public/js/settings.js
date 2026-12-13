@@ -50,10 +50,49 @@ function renderPratinjauPengaturan() {
       if (box) box.classList.remove("has-logo");
     }
   });
+
+  // Saat logo ada, teks brand disembunyikan agar hanya gambar yang tampil
+  const sidebarText = document.getElementById("set-preview-sidebar-text");
+  if (sidebarText) sidebarText.classList.toggle("d-none", punyaLogo);
+  const loginText = document.getElementById("set-preview-login-text");
+  if (loginText) loginText.classList.toggle("d-none", punyaLogo);
+
+  // Sesuaikan ukuran kotak pratinjau agar logo tidak terlihat kecil
+  const boxSidebar = document.getElementById("set-logo-preview-box");
+  if (boxSidebar) {
+    boxSidebar.style.width = punyaLogo ? "auto" : "";
+    boxSidebar.style.height = punyaLogo ? "auto" : "";
+    boxSidebar.style.maxHeight = punyaLogo ? "56px" : "";
+  }
+  const imgSidebar = document.getElementById("set-logo-preview");
+  if (imgSidebar) {
+    imgSidebar.style.maxHeight = punyaLogo ? "56px" : "";
+    imgSidebar.style.maxWidth = punyaLogo ? "160px" : "";
+    imgSidebar.style.width = punyaLogo ? "auto" : "";
+    imgSidebar.style.height = punyaLogo ? "auto" : "";
+  }
+
+  const boxLogin = document.getElementById("set-logo-login-box");
+  if (boxLogin) {
+    boxLogin.style.width = punyaLogo ? "auto" : "";
+    boxLogin.style.height = punyaLogo ? "auto" : "";
+  }
+  const imgLogin = document.getElementById("set-logo-login");
+  if (imgLogin) {
+    imgLogin.style.maxHeight = punyaLogo ? "96px" : "";
+    imgLogin.style.maxWidth = punyaLogo ? "240px" : "";
+    imgLogin.style.width = punyaLogo ? "auto" : "";
+    imgLogin.style.height = punyaLogo ? "auto" : "";
+  }
   ["set-logo-placeholder-icon", "set-logo-login-icon"].forEach((id) => {
     const ic = document.getElementById(id);
     if (ic) ic.classList.toggle("d-none", punyaLogo);
   });
+
+  // Analisis ulang warna logo agar pratinjau dark/light mode akurat
+  if (typeof analisisWarnaLogo === "function") {
+    analisisWarnaLogo(_logoDraft || "");
+  }
 }
 
 function isiFormPengaturan(data) {
