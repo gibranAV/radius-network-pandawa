@@ -1,0 +1,193 @@
+const express = require("express");
+const router = express.Router();
+const db = require("../config/db");
+const waGateway = require("../services/waGateway.service");
+
+// GET Semua Template
+router.get("/templates", async (req, res) => {
+  try {
+    const result = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    res.json({ ok: true, data: result.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Tambah / Edit Template
+router.post("/templates", async (req, res) => {
+  try {
+    const { id, kode_template, kategori, judul, isi_pesan } = req.body;
+    if (!judul || !isi_pesan) {
+      return res.status(400).json({ ok: false, message: "Judul dan isi pesan wajib diisi." });
+    }
+
+    if (id) {
+      await db.query(
+        `UPDATE wa_templates
+         SET kategori = $1, judul = $2, isi_pesan = $3, updated_at = NOW()
+         WHERE id = $4`,
+        [kategori || "Layanan", judul.trim(), isi_pesan.trim(), Number(id)]
+      );
+    } else {
+      const kodeBaru =
+        (kode_template && kode_template.trim()) ||
+        `TPL-${Math.floor(100 + Math.random() * 900)}`;
+      await db.query(
+        `INSERT INTO wa_templates (kode_template, kategori, judul, isi_pesan, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())`,
+        [kodeBaru, kategori || "Layanan", judul.trim(), isi_pesan.trim()]
+      );
+    }
+
+    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    res.json({ ok: true, message: "Template berhasil disimpan.", data: updated.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Reset 8 Template Resmi Pandawa
+router.post("/templates/reset", async (req, res) => {
+  try {
+    await waGateway.resetDefaultTemplates();
+    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    res.json({
+      ok: true,
+      message: "8 Template resmi Pandawa Network Solution berhasil dimuat ulang.",
+      data: updated.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// DELETE Hapus Template
+router.delete("/templates/:id", async (req, res) => {
+  try {
+    await db.query("DELETE FROM wa_templates WHERE id = $1", [Number(req.params.id)]);
+    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    res.json({ ok: true, message: "Template dihapus.", data: updated.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// GET Status Gateway, Pengaturan & Statistik Antrean
+router.get("/status", async (req, res) => {
+  try {
+    const settings = await waGateway.getWaSettings();
+    const device = waGateway.getDeviceStatus();
+    const qStats = await db.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+        COUNT(*) FILTER (WHERE status = 'SENT')::int AS sent,
+        COUNT(*) FILTER (WHERE status = 'FAILED')::int AS failed
+      FROM wa_queue
+    `);
+    const recentLogs = await db.query(
+      "SELECT * FROM wa_queue ORDER BY id DESC LIMIT 25"
+    );
+
+    res.json({
+      ok: true,
+      settings,
+      device,
+      queue: qStats.rows[0],
+      logs: recentLogs.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Simpan Pengaturan Gateway (Linked Device / Fonnte / Wablas / Manual)
+router.post("/settings", async (req, res) => {
+  try {
+    const { provider, api_url, api_token, delay_min, delay_max } = req.body;
+    const minD = Math.max(2, parseInt(delay_min, 10) || 8);
+    const maxD = Math.max(minD, parseInt(delay_max, 10) || 15);
+
+    await db.query(
+      `UPDATE wa_settings
+       SET provider = $1, api_url = $2, api_token = $3, delay_min = $4, delay_max = $5, updated_at = NOW()
+       WHERE id = 1`,
+      [
+        String(provider || "LINKED_DEVICE").toUpperCase(),
+        String(api_url || "").trim(),
+        String(api_token || "").trim(),
+        minD,
+        maxD,
+      ]
+    );
+
+    if (String(provider).toUpperCase() === "LINKED_DEVICE") {
+      waGateway.connectLinkedDevice().catch(() => {});
+    }
+
+    const updated = await waGateway.getWaSettings();
+    res.json({ ok: true, message: "Pengaturan WA Gateway berhasil disimpan.", settings: updated });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Hubungkan Linked Device (Generate QR)
+router.post("/device/connect", async (req, res) => {
+  try {
+    const state = await waGateway.connectLinkedDevice();
+    res.json({ ok: true, device: state });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Putuskan Perangkat (Logout Baileys)
+router.post("/device/logout", async (req, res) => {
+  try {
+    const state = await waGateway.logoutLinkedDevice();
+    res.json({ ok: true, message: "Perangkat WhatsApp berhasil diputuskan.", device: state });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Kirim 1 Pesan Langsung (Tes Kirim atau dari Modal Pelanggan)
+router.post("/send-single", async (req, res) => {
+  try {
+    const { no_hp, pesan } = req.body;
+    const result = await waGateway.dispatchSingleMessage(no_hp, pesan);
+    res.json({ ok: true, message: `Pesan terkirim via ${result.provider}.` });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Masukkan Broadcast Massal ke Antrean Random Delay
+router.post("/blast", async (req, res) => {
+  try {
+    const { targets } = req.body;
+    if (!Array.isArray(targets) || targets.length === 0) {
+      return res.status(400).json({ ok: false, message: "Tidak ada target pelanggan yang dipilih." });
+    }
+    const count = await waGateway.enqueueMessages(targets);
+    res.json({
+      ok: true,
+      message: `${count} pesan masuk antrean broadcast (dikirim bertahap dengan jeda acak anti-spam).`,
+      queued: count,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+// POST Bersihkan Riwayat Antrean
+router.post("/queue/clear", async (req, res) => {
+  try {
+    await db.query("DELETE FROM wa_queue WHERE status != 'PENDING'");
+    res.json({ ok: true, message: "Riwayat log terkirim/gagal telah dibersihkan." });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+module.exports = router;

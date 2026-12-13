@@ -1,0 +1,393 @@
+<!-- File: public/pendaftaran.html (FORMULIR MANDIRI CALON PELANGGAN - TANPA LOGIN) -->
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Formulir Pemasangan WiFi — Pandawa Network</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+        body {
+            min-height: 100vh;
+            background: var(--bg-canvas);
+            padding: 1.5rem 1rem 3rem;
+        }
+        .client-psb-shell {
+            max-width: 640px;
+            margin: 0 auto;
+        }
+        .paket-radio-card {
+            border: 1.5px solid var(--border-color);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: var(--bg-surface);
+        }
+        .paket-radio-card:hover {
+            border-color: var(--primary);
+        }
+        .paket-radio-card.selected {
+            border-color: var(--primary);
+            background: rgba(37, 99, 235, 0.06);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="client-psb-shell">
+        <!-- Header Brand Pandawa Network -->
+        <div class="surface-card mb-3 text-center">
+            <div class="brand-emblem mx-auto mb-2">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 2L3 7V17L12 22L21 17V7L12 2Z" stroke="currentColor" stroke-width="2"
+                        stroke-linejoin="round" />
+                    <circle cx="12" cy="12" r="3" fill="currentColor" />
+                    <path d="M12 2V9M21 7L14.5 10.5M3 7L9.5 10.5" stroke="currentColor" stroke-width="1.8"
+                        stroke-linecap="round" />
+                </svg>
+            </div>
+            <h5 class="fw-800 mb-1 tracking-tight">Pandawa Network Solution</h5>
+            <p class="text-muted-custom small mb-2">Formulir Registrasi Pemasangan Internet WiFi Rumah</p>
+            <span id="badge-kode-tiket" class="badge bg-primary-soft text-primary rounded-pill mono-num px-3 py-1">
+                Memuat Formulir...
+            </span>
+        </div>
+
+        <!-- State Loading -->
+        <div id="state-loading" class="surface-card text-center py-5">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <div class="small text-muted-custom fw-600">Memverifikasi tautan pendaftaran...</div>
+        </div>
+
+        <!-- State Error / Token Tidak Valid -->
+        <div id="state-error" class="surface-card text-center py-5 d-none">
+            <div class="text-danger fs-1 mb-2"><i class="bi bi-exclamation-octagon-fill"></i></div>
+            <h6 class="fw-800 mb-1">Tautan Tidak Valid</h6>
+            <p id="error-message" class="text-muted-custom small mb-0">Link pendaftaran tidak ditemukan atau sudah kedaluwarsa.</p>
+        </div>
+
+        <!-- State Sukses / Sudah Terkirim -->
+        <div id="state-success" class="surface-card text-center py-5 d-none">
+            <div class="text-success fs-1 mb-2"><i class="bi bi-check-circle-fill"></i></div>
+            <h5 class="fw-800 mb-1">Pendaftaran Berhasil Terkirim!</h5>
+            <p class="text-muted-custom small mb-3">
+                Terima kasih <strong id="succ-nama">-</strong>. Data pemasangan Anda (<span id="succ-kode" class="mono-num fw-700">-</span>) telah masuk ke sistem kami. Tim teknisi Pandawa Network akan segera menghubungi nomor WhatsApp Anda.
+            </p>
+            <div class="p-3 rounded-3 border bg-body-tertiary text-start small mx-auto" style="max-width: 440px;">
+                <div class="mb-1"><span class="text-muted-custom">Paket Dipilih:</span> <strong id="succ-paket">-</strong></div>
+                <div class="mb-1"><span class="text-muted-custom">Alamat:</span> <strong id="succ-alamat">-</strong></div>
+                <div><span class="text-muted-custom">Request WiFi:</span> <strong id="succ-wifi">-</strong></div>
+            </div>
+        </div>
+
+        <!-- State Form Pengisian Klien -->
+        <form id="form-klien-psb" class="psb-unified-form d-none">
+            <!-- Bagian 1: Data Diri -->
+            <div class="surface-card mb-3">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-primary-soft text-primary rounded-2 px-2 py-1"><i class="bi bi-person-vcard-fill"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">1. Data Pemohon</span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-700 mb-1">Nama Lengkap (Sesuai KTP) <span class="text-danger">*</span></label>
+                    <div class="input-group psb-input-group">
+                        <span class="input-group-text"><i class="bi bi-person-fill text-primary"></i></span>
+                        <input type="text" id="k-nama" class="form-control cap-case-input fw-700" placeholder="Contoh: Budi Santoso" required>
+                    </div>
+                </div>
+
+                <div class="mb-0">
+                    <label class="form-label small fw-700 mb-1">Nomor WhatsApp Aktif <span class="text-danger">*</span></label>
+                    <div class="input-group psb-input-group">
+                        <span class="input-group-text"><i class="bi bi-whatsapp text-success"></i></span>
+                        <input type="tel" id="k-hp" class="form-control mono-num" placeholder="Contoh: 081234567890" required>
+                    </div>
+                    <small class="text-muted-custom">Digunakan untuk konfirmasi jadwal pemasangan & info tagihan.</small>
+                </div>
+            </div>
+
+            <!-- Bagian 2: Pilihan Paket WiFi -->
+            <div class="surface-card mb-3">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-emerald-soft text-emerald rounded-2 px-2 py-1"><i class="bi bi-speedometer2"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">2. Pilihan Paket Internet</span>
+                </div>
+                <div id="k-paket-list" class="d-flex flex-column gap-2"></div>
+            </div>
+
+            <!-- Bagian 3: Alamat & Lokasi GPS -->
+            <div class="surface-card mb-3">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-rose-soft text-rose rounded-2 px-2 py-1"><i class="bi bi-geo-alt-fill"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">3. Alamat & Titik Lokasi Rumah</span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-700 mb-1">Alamat Lengkap Pemasangan <span class="text-danger">*</span></label>
+                    <div class="input-group psb-input-group">
+                        <span class="input-group-text"><i class="bi bi-house-door-fill text-primary"></i></span>
+                        <input type="text" id="k-alamat" class="form-control cap-case-input" placeholder="Kp. / Jl. / RT RW..." required>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-600 mb-1">Desa / Kelurahan</label>
+                        <input type="text" id="k-desa" class="form-control cap-case-input" placeholder="Nama Desa">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-600 mb-1">Kecamatan</label>
+                        <input type="text" id="k-kecamatan" class="form-control cap-case-input" placeholder="Nama Kecamatan">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-600 mb-1">Patokan Rumah (Opsional)</label>
+                    <input type="text" id="k-patokan" class="form-control cap-case-input" placeholder="Contoh: Depan Mushola / Rumah Pagar Hijau">
+                </div>
+
+                <div class="p-3 rounded-3 border bg-body-tertiary">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="small fw-700"><i class="bi bi-crosshair text-danger me-1"></i>Titik GPS Lokasi Rumah</div>
+                            <div id="k-gps-status" class="small text-muted-custom mono-num">Belum diambil (Sangat membantu teknisi)</div>
+                        </div>
+                        <button type="button" id="btn-k-gps" class="btn btn-sm btn-primary-solid" onclick="ambilLokasiKlien()">
+                            <i class="bi bi-geo-alt-fill me-1"></i>Bagikan Lokasi Saya
+                        </button>
+                    </div>
+                    <input type="hidden" id="k-koordinat" value="">
+                </div>
+            </div>
+
+            <!-- Bagian 4: Request Nama & Password WiFi -->
+            <div class="surface-card mb-4">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-amber-soft text-amber rounded-2 px-2 py-1"><i class="bi bi-wifi"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">4. Request Nama & Password WiFi (Opsional)</span>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-600 mb-1">Nama WiFi (SSID) Diinginkan</label>
+                        <div class="input-group psb-input-group">
+                            <span class="input-group-text"><i class="bi bi-broadcast"></i></span>
+                            <input type="text" id="k-ssid" class="form-control" placeholder="Contoh: Rumah_Budi_WiFi">
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-600 mb-1">Password WiFi (Min. 8 Karakter)</label>
+                        <div class="input-group psb-input-group">
+                            <span class="input-group-text"><i class="bi bi-key-fill"></i></span>
+                            <input type="text" id="k-pass" class="form-control" placeholder="Contoh: budi12345">
+                        </div>
+                    </div>
+                </div>
+                <small class="text-muted-custom d-block mt-2">Kosongkan jika ingin diaturkan standar oleh teknisi saat pemasangan.</small>
+            </div>
+
+            <button type="submit" id="btn-submit-klien" class="btn btn-primary-gradient w-100 py-3 fw-800 rounded-3 shadow">
+                <i class="bi bi-send-check-fill me-2"></i>Kirim Formulir Pemasangan
+            </button>
+        </form>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = (urlParams.get('token') || '').trim();
+        let paketListCache = [];
+        let selectedPaketId = null;
+
+        const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+        function toCapCasePublic(str) {
+            return String(str || '').replace(/\b([a-zA-ZÀ-ÿ])([a-zA-ZÀ-ÿ]*)/g, (_, first, rest) => {
+                return first.toUpperCase() + rest.toLowerCase();
+            });
+        }
+
+        function initCapCasePublicInputs() {
+            document.querySelectorAll('.cap-case-input').forEach((el) => {
+                el.addEventListener('input', function () {
+                    const pos = this.selectionStart;
+                    const formatted = toCapCasePublic(this.value);
+                    if (this.value !== formatted) {
+                        this.value = formatted;
+                        if (typeof pos === 'number') this.setSelectionRange(pos, pos);
+                    }
+                });
+                el.addEventListener('blur', function () {
+                    this.value = toCapCasePublic(this.value.trim());
+                });
+            });
+        }
+
+        function pilihPaketKlien(id) {
+            selectedPaketId = Number(id);
+            document.querySelectorAll('.paket-radio-card').forEach((card) => {
+                card.classList.toggle('selected', Number(card.dataset.id) === selectedPaketId);
+            });
+        }
+
+        function ambilLokasiKlien() {
+            const btn = document.getElementById('btn-k-gps');
+            const stEl = document.getElementById('k-gps-status');
+            if (!navigator.geolocation) {
+                stEl.textContent = 'Browser tidak mendukung GPS.';
+                return;
+            }
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Mencari...';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude.toFixed(7);
+                    const lng = pos.coords.longitude.toFixed(7);
+                    const koord = `${lat}, ${lng}`;
+                    document.getElementById('k-koordinat').value = koord;
+                    stEl.innerHTML = `<span class="text-success fw-700">✓ Terkunci (${koord})</span>`;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Perbarui Lokasi';
+                },
+                (err) => {
+                    stEl.innerHTML = `<span class="text-danger">Gagal akses GPS: ${err.message}. Pastikan izin lokasi aktif.</span>`;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>Coba Lagi';
+                },
+                { enableHighAccuracy: true, timeout: 12000 }
+            );
+        }
+
+        async function initFormKlien() {
+            initCapCasePublicInputs();
+
+            const loadEl = document.getElementById('state-loading');
+            const errEl = document.getElementById('state-error');
+            const succEl = document.getElementById('state-success');
+            const formEl = document.getElementById('form-klien-psb');
+
+            if (!token) {
+                loadEl.classList.add('d-none');
+                errEl.classList.remove('d-none');
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/tiket/public/psb/${encodeURIComponent(token)}`);
+                const data = await res.json();
+                loadEl.classList.add('d-none');
+
+                if (!res.ok || !data.ok) {
+                    document.getElementById('error-message').textContent = data.error || 'Tautan tidak valid.';
+                    errEl.classList.remove('d-none');
+                    return;
+                }
+
+                const t = data.tiket;
+                paketListCache = data.paket_list || [];
+
+                if (data.already_submitted) {
+                    document.getElementById('badge-kode-tiket').textContent = `Kode Tiket: ${t.kode_tiket}`;
+                    const pktObj = paketListCache.find((p) => Number(p.id) === Number(t.paket_id));
+                    document.getElementById('succ-nama').textContent = toCapCasePublic(t.nama_calon || '-');
+                    document.getElementById('succ-kode').textContent = t.kode_tiket;
+                    document.getElementById('succ-paket').textContent = pktObj ? `${pktObj.nama_paket} (${rupiah(pktObj.harga)}/bln)` : '-';
+                    document.getElementById('succ-alamat').textContent = toCapCasePublic(t.alamat || '-');
+                    document.getElementById('succ-wifi').textContent = t.req_ssid ? `${t.req_ssid} / ${t.req_pass_wifi || 'Standar'}` : 'Diaturkan Teknisi';
+                    succEl.classList.remove('d-none');
+                    return;
+                }
+
+                document.getElementById('badge-kode-tiket').textContent = 'Formulir Pemasangan Baru';
+
+                if (t.nama_calon) document.getElementById('k-nama').value = toCapCasePublic(t.nama_calon);
+                if (t.no_hp) document.getElementById('k-hp').value = t.no_hp;
+                selectedPaketId = t.paket_id || (paketListCache[0] ? Number(paketListCache[0].id) : null);
+
+                const pktContainer = document.getElementById('k-paket-list');
+                pktContainer.innerHTML = paketListCache
+                    .map((pk) => {
+                        const isSel = Number(pk.id) === Number(selectedPaketId);
+                        return `
+                        <div class="paket-radio-card ${isSel ? 'selected' : ''}" data-id="${pk.id}" onclick="pilihPaketKlien(${pk.id})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-800">${pk.nama_paket}</div>
+                                    <div class="small text-muted-custom">${pk.kecepatan || ''} ${pk.keterangan ? '• ' + pk.keterangan : ''}</div>
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-800 text-primary mono-num">${rupiah(pk.harga)}</div>
+                                    <div class="small text-muted-custom">/ bulan</div>
+                                </div>
+                            </div>
+                        </div>`;
+                    })
+                    .join('') || '<div class="small text-muted-custom">Daftar paket belum tersedia.</div>';
+
+                formEl.classList.remove('d-none');
+            } catch (err) {
+                loadEl.classList.add('d-none');
+                document.getElementById('error-message').textContent = 'Gagal terhubung ke server: ' + err.message;
+                errEl.classList.remove('d-none');
+            }
+        }
+
+        document.getElementById('form-klien-psb').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-submit-klien');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Mengirim Pendaftaran...';
+
+            const payload = {
+                nama_calon: toCapCasePublic(document.getElementById('k-nama').value.trim()),
+                no_hp: document.getElementById('k-hp').value.trim(),
+                paket_id: selectedPaketId,
+                alamat: toCapCasePublic(document.getElementById('k-alamat').value.trim()),
+                desa_kelurahan: toCapCasePublic(document.getElementById('k-desa').value.trim()),
+                kecamatan: toCapCasePublic(document.getElementById('k-kecamatan').value.trim()),
+                patokan: toCapCasePublic(document.getElementById('k-patokan').value.trim()),
+                koordinat: document.getElementById('k-koordinat').value.trim(),
+                req_ssid: document.getElementById('k-ssid').value.trim(),
+                req_pass_wifi: document.getElementById('k-pass').value.trim(),
+            };
+
+            try {
+                const res = await fetch(`/api/tiket/public/psb/${encodeURIComponent(token)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) throw new Error(data.error || 'Gagal mengirim pendaftaran.');
+
+                document.getElementById('form-klien-psb').classList.add('d-none');
+                const pktObj = paketListCache.find((p) => Number(p.id) === Number(selectedPaketId));
+                document.getElementById('badge-kode-tiket').textContent = `Kode Tiket: ${data.data.kode_tiket}`;
+                document.getElementById('succ-nama').textContent = payload.nama_calon;
+                document.getElementById('succ-kode').textContent = data.data.kode_tiket;
+                document.getElementById('succ-paket').textContent = pktObj ? `${pktObj.nama_paket} (${rupiah(pktObj.harga)}/bln)` : '-';
+                document.getElementById('succ-alamat').textContent = payload.alamat;
+                document.getElementById('succ-wifi').textContent = payload.req_ssid ? `${payload.req_ssid} / ${payload.req_pass_wifi || 'Standar'}` : 'Diaturkan Teknisi';
+                document.getElementById('state-success').classList.remove('d-none');
+            } catch (err) {
+                alert(err.message);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-send-check-fill me-2"></i>Kirim Formulir Pemasangan';
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', initFormKlien);
+    </script>
+</body>
+
+</html>

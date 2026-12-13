@@ -1,0 +1,349 @@
+// File: src/services/cron.service.js
+const cron = require('node-cron');
+const db = require('../config/db');
+const mt = require('./mikrotik.service');
+
+let schemaReadyPromise = null;
+
+function extractNamaPelanggan(pl) {
+  if (!pl || typeof pl !== 'object') return '-';
+  const direct =
+    pl.nama_klien ||
+    pl.nama ||
+    pl.nama_pelanggan ||
+    pl.nama_lengkap ||
+    pl.nama_pemohon ||
+    pl.nama_customer ||
+    pl.name ||
+    pl.full_name;
+  if (direct && String(direct).trim() && String(direct).trim() !== '-') {
+    return String(direct).trim();
+  }
+  const excluded = new Set(['nama_paket', 'nama_odp', 'nama_router', 'nama_area', 'nama_desa', 'nama_kecamatan']);
+  for (const key of Object.keys(pl)) {
+    const kl = key.toLowerCase();
+    if (!excluded.has(kl) && (kl.startsWith('nama') || kl.endsWith('_name'))) {
+      const val = String(pl[key] || '').trim();
+      if (val && val !== '-') return val;
+    }
+  }
+  return '-';
+}
+
+function getTodayWibIso() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function normalizeDateIsoWib(val) {
+  if (!val || val === '-') return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(val);
+  }
+  const str = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const d = new Date(str);
+  return !isNaN(d.getTime()) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d) : '';
+}
+
+function parseIsoToLocalMidnight(isoStr) {
+  const clean = normalizeDateIsoWib(isoStr);
+  if (!clean) return null;
+  const parts = clean.split('-');
+  if (parts.length !== 3) return null;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return new Date(y, m, d);
+}
+
+function hitungHariTelatWib(tipeBilling, tglFixed, tglAnniv, todayWibStr = null) {
+  const todayStr = todayWibStr || getTodayWibIso();
+  const today = parseIsoToLocalMidnight(todayStr);
+  if (!today) return 0;
+
+  let dueDate = null;
+  if (tipeBilling === 'Anniversary Billing') {
+    const cleanAnniv = normalizeDateIsoWib(tglAnniv);
+    if (!cleanAnniv) return 0;
+    dueDate = parseIsoToLocalMidnight(cleanAnniv);
+  } else {
+    const day = Math.min(28, Math.max(1, parseInt(tglFixed, 10) || 10));
+    dueDate = new Date(today.getFullYear(), today.getMonth(), day);
+  }
+
+  if (!dueDate) return 0;
+  return Math.round((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+async function ensureBillingSchema() {
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = (async () => {
+      await db.query(`
+        ALTER TABLE billing_pelanggan
+          ADD COLUMN IF NOT EXISTS tipe_billing VARCHAR(40) DEFAULT 'Anniversary Billing',
+          ADD COLUMN IF NOT EXISTS tgl_fixed INTEGER DEFAULT 10,
+          ADD COLUMN IF NOT EXISTS tgl_anniversary VARCHAR(20),
+          ADD COLUMN IF NOT EXISTS jatuh_tempo_confirmed BOOLEAN DEFAULT TRUE,
+          ADD COLUMN IF NOT EXISTS updated_at_ms VARCHAR(30) DEFAULT '',
+          ADD COLUMN IF NOT EXISTS last_trx_id VARCHAR(50) DEFAULT ''
+      `);
+      await db.query(`
+        ALTER TABLE keuangan_cashflow
+          ADD COLUMN IF NOT EXISTS referensi VARCHAR(100) DEFAULT ''
+      `);
+    })().catch((err) => {
+      schemaReadyPromise = null;
+      throw err;
+    });
+  }
+  return schemaReadyPromise;
+}
+
+async function updateStatusPelangganSafe(plgRow, statusBaru) {
+  const hasUpdatedAt = Object.prototype.hasOwnProperty.call(plgRow, 'updated_at');
+  if (hasUpdatedAt) {
+    await db.query('UPDATE pelanggan SET status = $1, updated_at = NOW() WHERE id = $2', [statusBaru, plgRow.id]);
+  } else {
+    await db.query('UPDATE pelanggan SET status = $1 WHERE id = $2', [statusBaru, plgRow.id]);
+  }
+}
+
+async function prosesAutoIsolirHarian(tenantId = null) {
+  await ensureBillingSchema();
+
+  const todayWib = getTodayWibIso();
+  const [tahunStr, bulanStr, hariStr] = todayWib.split('-');
+  const isAwalBulan = parseInt(hariStr, 10) === 1;
+  const periodeAktif = `${tahunStr}-${bulanStr}`;
+  const nowStamp = String(Date.now());
+
+  const plgQuery = tenantId
+    ? db.query('SELECT * FROM pelanggan WHERE tenant_id = $1', [tenantId])
+    : db.query('SELECT * FROM pelanggan');
+  const pktQuery = tenantId
+    ? db.query('SELECT * FROM paket_layanan WHERE tenant_id = $1', [tenantId])
+    : db.query('SELECT * FROM paket_layanan');
+  const billQuery = tenantId
+    ? db.query(
+        'SELECT DISTINCT ON (pelanggan_id) * FROM billing_pelanggan WHERE tenant_id = $1 ORDER BY pelanggan_id, id DESC',
+        [tenantId]
+      )
+    : db.query('SELECT DISTINCT ON (pelanggan_id) * FROM billing_pelanggan ORDER BY pelanggan_id, id DESC');
+
+  const [plgRes, pktRes, billRes] = await Promise.all([plgQuery, pktQuery, billQuery]);
+
+  const pktMap = new Map();
+  for (const pk of pktRes.rows) pktMap.set(Number(pk.id), pk);
+
+  const billMap = new Map();
+  for (const b of billRes.rows) billMap.set(Number(b.pelanggan_id), b);
+
+  let checked = 0;
+  let resetCount = 0;
+  let isolatedCount = 0;
+
+  for (const pl of plgRes.rows) {
+    const statusPlg = String(pl.status || pl.status_layanan || 'Aktif').trim();
+    if (statusPlg === 'Non Aktif' || statusPlg === 'Nonaktif') continue;
+
+    // Klien Freedom (gratis) tidak pernah ditagih dan tidak boleh diisolir otomatis
+    if (String(pl.kriteria || '').trim().toLowerCase() === 'freedom') continue;
+
+    const b = billMap.get(Number(pl.id));
+    if (!b) continue;
+
+    // Lewati klien PSB / import yang jatuh temponya belum di-Edit Data oleh admin
+    if (b.jatuh_tempo_confirmed === false) continue;
+
+    const pk = pktMap.get(Number(pl.paket_id)) || {};
+    checked++;
+
+    const tipeBilling = String(b.tipe_billing || 'Anniversary Billing').trim();
+    const tglFixed = String(b.tgl_fixed || pl.tgl_jatuh_tempo || '10').trim();
+    const tglAnniv = normalizeDateIsoWib(b.tgl_anniversary);
+    const nominal = Number(b.total_tagihan ?? b.nominal ?? 0);
+    let statusBayar = String(b.status_bayar || 'Belum Bayar').trim();
+
+    if (nominal <= 0 || statusBayar.toLowerCase() === 'nonaktif') continue;
+
+    const hariTelat = hitungHariTelatWib(tipeBilling, tglFixed, tglAnniv, todayWib);
+
+    if (statusBayar.toLowerCase() === 'lunas') {
+      let perluReset = false;
+      if (tipeBilling === 'Fixed Billing' && isAwalBulan) {
+        perluReset = true;
+      } else if (tipeBilling === 'Anniversary Billing' && tglAnniv && hariTelat >= -5) {
+        perluReset = true;
+      }
+
+      if (perluReset) {
+        await db.query(
+          `UPDATE billing_pelanggan
+           SET status_bayar = 'Belum Bayar', periode = $1, updated_at_ms = $2, last_trx_id = ''
+           WHERE id = $3`,
+          [periodeAktif, nowStamp, b.id]
+        );
+        statusBayar = 'Belum Bayar';
+        resetCount++;
+      } else {
+        continue;
+      }
+    }
+
+    if (hariTelat > 1 && (statusBayar.toLowerCase() !== 'isolir' || statusPlg.toUpperCase() !== 'ISOLIR')) {
+      const jatuhTempoIso =
+        tipeBilling === 'Anniversary Billing' && tglAnniv
+          ? tglAnniv
+          : `${tahunStr}-${bulanStr}-${String(Math.min(28, Math.max(1, parseInt(tglFixed, 10) || 10))).padStart(2, '0')}`;
+
+      await db.query(
+        `UPDATE billing_pelanggan
+         SET status_bayar = 'Isolir', jatuh_tempo = $1, updated_at_ms = $2
+         WHERE id = $3`,
+        [jatuhTempoIso, nowStamp, b.id]
+      );
+
+      if (statusPlg.toUpperCase() !== 'ISOLIR') {
+        await updateStatusPelangganSafe(pl, 'ISOLIR');
+      }
+
+      const rRes = pl.router_id
+        ? await db.query('SELECT * FROM mikrotik_routers WHERE id = $1 LIMIT 1', [pl.router_id])
+        : await db.query('SELECT * FROM mikrotik_routers WHERE tenant_id = $1 ORDER BY is_primary DESC LIMIT 1', [
+            pl.tenant_id,
+          ]);
+
+      if (rRes.rows.length > 0) {
+        try {
+          await mt.syncPelangganKeMikrotik(
+            {
+              kode_pelanggan: pl.kode_pelanggan || pl.id_psb || `PLG-${pl.id}`,
+              nama_pelanggan: extractNamaPelanggan(pl),
+              pppoe_user: pl.pppoe_user || pl.id_secret || '',
+              pppoe_pass: pl.pppoe_pass || pl.password_pppoe || '',
+              status: 'ISOLIR',
+              mikrotik_profile: pk.mikrotik_profile || pk.nama_paket || pk.nama || pl.paket,
+            },
+            rRes.rows[0]
+          );
+        } catch (mtErr) {
+          console.error(`[Auto-Isolir MikroTik] Gagal untuk ${pl.pppoe_user || pl.id}:`, mtErr.message);
+        }
+      }
+
+      isolatedCount++;
+    }
+  }
+
+  return { checked, reset: resetCount, isolated: isolatedCount };
+}
+
+async function generateTagihanBulanan(tenantId = 1, periodeInput = null) {
+  await ensureBillingSchema();
+
+  // Bersihkan baris billing lama milik klien Freedom (gratis, tidak boleh ditagih)
+  await db.query(
+    `DELETE FROM billing_pelanggan
+     WHERE tenant_id = $1
+       AND pelanggan_id IN (
+         SELECT id FROM pelanggan
+         WHERE tenant_id = $1 AND LOWER(TRIM(kriteria)) = 'freedom'
+       )`,
+    [tenantId]
+  );
+  const todayWib = getTodayWibIso();
+  const periode = periodeInput || todayWib.slice(0, 7);
+  const nowStamp = String(Date.now());
+
+  const [plgRes, pktRes] = await Promise.all([
+    db.query('SELECT * FROM pelanggan WHERE tenant_id = $1', [tenantId]),
+    db.query('SELECT * FROM paket_layanan WHERE tenant_id = $1', [tenantId]),
+  ]);
+
+  const pktMap = new Map();
+  for (const pk of pktRes.rows) pktMap.set(Number(pk.id), pk);
+
+  let created = 0;
+  let skipped = 0;
+
+  for (const pl of plgRes.rows) {
+    const st = String(pl.status || pl.status_layanan || 'Aktif').trim();
+    if (st === 'Non Aktif' || st === 'Nonaktif') continue;
+
+    // Klien Freedom gratis: tidak dibuatkan tagihan meski memilih paket berbayar (profil PPPoE)
+    if (String(pl.kriteria || '').trim().toLowerCase() === 'freedom') {
+      skipped++;
+      continue;
+    }
+
+    const cek = await db.query(
+      'SELECT id FROM billing_pelanggan WHERE tenant_id = $1 AND pelanggan_id = $2 LIMIT 1',
+      [tenantId, pl.id]
+    );
+    if (cek.rows.length > 0) {
+      skipped++;
+      continue;
+    }
+
+    const pk = pktMap.get(Number(pl.paket_id)) || {};
+    const namaPaket = String(pk.nama_paket || pk.nama || pl.paket || '');
+    const isProfileIsolir = namaPaket.toLowerCase().includes('isolir');
+    const harga = isProfileIsolir ? 0 : Number(pk.harga || pk.harga_paket || 0);
+    const diskon = Number(pl.diskon || 0);
+    const totalTagihan = Math.max(0, harga - diskon);
+    const tglFixedDefault = Math.min(28, Math.max(1, parseInt(pl.tgl_jatuh_tempo, 10) || 10));
+    const noInvoice = `INV-${periode.replace('-', '')}-${String(pl.id).padStart(4, '0')}`;
+
+    await db.query(
+      `INSERT INTO billing_pelanggan (
+        tenant_id, no_invoice, pelanggan_id, periode, nominal, diskon, total_tagihan,
+        jatuh_tempo, status_bayar, tipe_billing, tgl_fixed, tgl_anniversary,
+        jatuh_tempo_confirmed, updated_at_ms, last_trx_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, 'Belum Bayar', 'Anniversary Billing', $8, NULL, FALSE, $9, '')`,
+      [tenantId, noInvoice, pl.id, periode, harga, diskon, totalTagihan, tglFixedDefault, nowStamp]
+    );
+    created++;
+  }
+
+  return { periode, created, skipped };
+}
+
+function startCronJobs() {
+  cron.schedule(
+    '5 0 * * *',
+    async () => {
+      try {
+        console.log('[Cron] Menjalankan sinkronisasi siklus billing & auto-isolir harian...');
+        const tenants = await db.query("SELECT id FROM tenants WHERE status = 'Aktif'");
+        for (const t of tenants.rows) {
+          const res = await prosesAutoIsolirHarian(t.id);
+          console.log(
+            `[Cron] Tenant #${t.id}: dicek=${res.checked}, reset_siklus=${res.reset}, isolir_baru=${res.isolated}`
+          );
+        }
+      } catch (err) {
+        console.error('[Cron Error]:', err.message);
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  console.log('[Cron] Penjadwalan otomatis billing & auto-isolir aktif (00:05 WIB).');
+}
+
+module.exports = {
+  ensureBillingSchema,
+  getTodayWibIso,
+  normalizeDateIsoWib,
+  hitungHariTelatWib,
+  generateTagihanBulanan,
+  prosesAutoIsolirHarian,
+  startCronJobs,
+};

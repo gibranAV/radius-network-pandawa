@@ -1,0 +1,446 @@
+const path = require("path");
+const fs = require("fs");
+const pino = require("pino");
+const QRCode = require("qrcode");
+const {
+  default: makeWASocket,
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+} = require("@whiskeysockets/baileys");
+const db = require("../config/db");
+
+const AUTH_DIR = path.join(__dirname, "..", "..", "auth_info_baileys");
+
+const DEFAULT_TEMPLATES = [
+  {
+    kode: "TPL-01",
+    kategori: "Maintenance",
+    judul: "Pemberitahuan Maintenance Terjadwal",
+    isi_pesan:
+      "Halo Bapak/Ibu *{nama}*,\n\nKami dari *Pandawa Network Solution* menginformasikan akan dilakukan *Maintenance / Pemeliharaan Jaringan* pada jalur *{odp}* untuk meningkatkan stabilitas dan kualitas koneksi internet Anda.\n\n• ID Pelanggan: {id}\n• Jadwal: Malam ini, Pukul 01.00 – 04.00 WIB\n• Dampak: Koneksi internet akan mengalami jeda sementara\n\nLayanan akan kembali normal secara otomatis setelah pemeliharaan selesai. Mohon maaf atas ketidaknyamanannya.\n\nSalam hangat,\n*Tim NOC – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-02",
+    kategori: "Gangguan",
+    judul: "Informasi Gangguan Massal (Fiber Optic Cut)",
+    isi_pesan:
+      "Selamat pagi/siang Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa saat ini sedang terjadi gangguan jaringan (*Fiber Optic Cut*) pada jalur distribusi *{odp}* yang berdampak pada koneksi internet di lokasi Anda.\n\nTim teknisi lapangan *Pandawa Network Solution* sedang berada di lokasi untuk proses penyambungan dan normalisasi jalur. Kami akan segera memberikan pembaruan setelah jaringan kembali normal.\n\nTerima kasih atas pengertian dan kesabaran Anda.\n*Customer Care – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-03",
+    kategori: "Gangguan",
+    judul: "Pemberitahuan Jaringan Kembali Normal",
+    isi_pesan:
+      "Halo Bapak/Ibu *{nama}*,\n\nProses perbaikan jaringan pada jalur *{odp}* telah selesai dilakukan dan layanan internet *Pandawa Network Solution* kini telah *KEMBALI NORMAL*.\n\nApabila koneksi di perangkat Anda masih belum terhubung, silakan lakukan *restart* (matikan dan nyalakan kembali) modem/router selama 1 menit. Jika masih terkendala, silakan balas pesan ini.\n\nTerima kasih atas kesetiaan Anda.\n*Support NOC – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-04",
+    kategori: "Tagihan",
+    judul: "Pengingat Tagihan Layanan Bulanan",
+    isi_pesan:
+      "Halo Bapak/Ibu *{nama}*,\n\nTerima kasih telah mempercayakan kebutuhan internet Anda kepada *Pandawa Network Solution*. Berikut rincian tagihan layanan Anda bulan ini:\n\n• Nomor Invoice: *{no_invoice}*\n• ID / PPPoE: *{secret}*\n• Paket Layanan: *{paket}*\n• Total Tagihan: *{harga}*\n• Jatuh Tempo: *{jatuh_tempo}*\n\nMohon melakukan pembayaran sebelum tanggal jatuh tempo agar layanan internet tetap aktif tanpa terisolir. Abaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*Admin Billing – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-05",
+    kategori: "Tagihan",
+    judul: "Pemberitahuan Isolir Sementara (H+1)",
+    isi_pesan:
+      "Yth. Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa layanan internet *Pandawa Network Solution* Anda ({secret} – Paket {paket}) saat ini berstatus *ISOLIR SEMENTARA* karena tagihan (*{no_invoice}*) sebesar *{harga}* telah melewati batas jatuh tempo.\n\nSilakan lakukan pembayaran dan kirimkan bukti transfer ke nomor ini agar koneksi internet Anda dapat segera diaktifkan kembali.\n\nTerima kasih atas kerja samanya.\n*Admin Billing – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-06",
+    kategori: "Tagihan",
+    judul: "Konfirmasi Pembayaran Lunas",
+    isi_pesan:
+      "Halo Bapak/Ibu *{nama}*,\n\nPembayaran tagihan internet *Pandawa Network Solution* Anda telah kami terima dengan rincian:\n\n• Nomor Invoice: *{no_invoice}*\n• ID Pelanggan: *{id}*\n• Paket: *{paket}*\n• Nominal: *{harga}*\n• Status: *LUNAS ✅*\n\nTerima kasih telah melakukan pembayaran tepat waktu. Selamat menikmati layanan internet cepat dan stabil dari kami!\n\n*Admin Billing – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-07",
+    kategori: "Layanan",
+    judul: "Konfirmasi Aktivasi Pemasangan Baru (PSB)",
+    isi_pesan:
+      "Selamat bergabung di keluarga besar *Pandawa Network Solution*, Bapak/Ibu *{nama}*!\n\nInstalasi layanan internet Anda telah selesai dan resmi aktif:\n• ID Pelanggan: *{id}*\n• Akun PPPoE: *{secret}*\n• Paket Layanan: *{paket}* ({harga}/bulan)\n• Tanggal Aktivasi: *{tanggal_aktivasi}*\n• Titik ODP: {odp} (Port {port})\n\nSimpan nomor resmi ini untuk layanan bantuan teknis dan informasi tagihan. Selamat berselancar di dunia maya!\n\n*Tim Teknis & Admin – Pandawa Network Solution*",
+  },
+  {
+    kode: "TPL-08",
+    kategori: "Promo & Info",
+    judul: "Penawaran Spesial Upgrade Kecepatan Paket",
+    isi_pesan:
+      "Halo Bapak/Ibu *{nama}*,\n\nSebagai bentuk apresiasi kepada pelanggan setia *Pandawa Network Solution* pada paket *{paket}*, kami menghadirkan penawaran spesial *UPGRADE KECEPATAN INTERNET* dengan *GRATIS Biaya Pemasangan/Migrasi*.\n\nNikmati pengalaman streaming 4K, meeting online, dan gaming yang jauh lebih lancar untuk seluruh keluarga di rumah. Balas pesan ini untuk mendapatkan daftar pilihan paket upgrade!\n\n*Marketing – Pandawa Network Solution*",
+  },
+];
+
+// State runtime Baileys & Worker
+let waSock = null;
+let waState = {
+  status: "DISCONNECTED", // DISCONNECTED | CONNECTING | QR_READY | CONNECTED
+  qrDataUrl: "",
+  phoneNumber: "",
+  pushName: "",
+  lastError: "",
+};
+let isStartingSocket = false;
+let isWorkerRunning = false;
+let workerTimer = null;
+
+function formatPhoneIndo(hp) {
+  let digits = String(hp || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) digits = "62" + digits.slice(1);
+  else if (digits.startsWith("8")) digits = "62" + digits;
+  return digits;
+}
+
+// ================= 1. DATABASE INIT & SEED =================
+async function ensureBroadcastTablesAndSeed() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS wa_templates (
+      id SERIAL PRIMARY KEY,
+      kode_template VARCHAR(30) UNIQUE NOT NULL,
+      kategori VARCHAR(60) NOT NULL DEFAULT 'Layanan',
+      judul VARCHAR(200) NOT NULL,
+      isi_pesan TEXT NOT NULL,
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS wa_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      provider VARCHAR(30) NOT NULL DEFAULT 'LINKED_DEVICE',
+      api_url VARCHAR(255) DEFAULT '',
+      api_token VARCHAR(255) DEFAULT '',
+      delay_min INTEGER NOT NULL DEFAULT 8,
+      delay_max INTEGER NOT NULL DEFAULT 15,
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS wa_queue (
+      id SERIAL PRIMARY KEY,
+      pelanggan_id INTEGER NULL,
+      nama_penerima VARCHAR(150) DEFAULT '',
+      no_hp VARCHAR(40) NOT NULL,
+      pesan TEXT NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+      provider_used VARCHAR(30) DEFAULT '',
+      error_msg TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT NOW(),
+      sent_at TIMESTAMP NULL
+    );
+  `);
+
+  await db.query(`
+    INSERT INTO wa_settings (id, provider, delay_min, delay_max)
+    VALUES (1, 'LINKED_DEVICE', 8, 15)
+    ON CONFLICT (id) DO NOTHING;
+  `);
+
+  const countRes = await db.query("SELECT COUNT(*)::int AS total FROM wa_templates");
+  if (countRes.rows[0].total === 0) {
+    await resetDefaultTemplates();
+  }
+
+  // Jika mode aktif adalah LINKED_DEVICE dan sesi sudah tersimpan, otomatis sambungkan kembali
+  const cfg = await getWaSettings();
+  if (cfg.provider === "LINKED_DEVICE" && fs.existsSync(AUTH_DIR)) {
+    connectLinkedDevice().catch((err) => console.error("[WA Auto-Connect]:", err.message));
+  }
+
+  startQueueWorker();
+}
+
+async function resetDefaultTemplates() {
+  await db.query("TRUNCATE TABLE wa_templates RESTART IDENTITY");
+  for (const tpl of DEFAULT_TEMPLATES) {
+    await db.query(
+      `INSERT INTO wa_templates (kode_template, kategori, judul, isi_pesan, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())`,
+      [tpl.kode, tpl.kategori, tpl.judul, tpl.isi_pesan]
+    );
+  }
+}
+
+async function getWaSettings() {
+  const res = await db.query("SELECT * FROM wa_settings WHERE id = 1");
+  return (
+    res.rows[0] || {
+      id: 1,
+      provider: "LINKED_DEVICE",
+      api_url: "",
+      api_token: "",
+      delay_min: 8,
+      delay_max: 15,
+    }
+  );
+}
+
+// ================= 2. DRIVER LINKED DEVICE (BAILEYS) =================
+async function connectLinkedDevice() {
+  if (isStartingSocket) return waState;
+  if (waSock && waState.status === "CONNECTED") return waState;
+
+  isStartingSocket = true;
+  waState.status = "CONNECTING";
+  waState.lastError = "";
+
+  try {
+    if (!fs.existsSync(AUTH_DIR)) {
+      fs.mkdirSync(AUTH_DIR, { recursive: true });
+    }
+    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { version } = await fetchLatestBaileysVersion();
+
+    waSock = makeWASocket({
+      version,
+      auth: state,
+      logger: pino({ level: "silent" }),
+      printQRInTerminal: false,
+      browser: ["Pandawa Network NOC", "Chrome", "124.0.0"],
+      syncFullHistory: false,
+    });
+
+    waSock.ev.on("creds.update", saveCreds);
+
+    waSock.ev.on("connection.update", async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+
+      if (qr) {
+        try {
+          waState.qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+          waState.status = "QR_READY";
+        } catch (e) {
+          waState.lastError = "Gagal merender QR Code: " + e.message;
+        }
+      }
+
+      if (connection === "open") {
+        const rawId = waSock?.user?.id || "";
+        waState.status = "CONNECTED";
+        waState.qrDataUrl = "";
+        waState.phoneNumber = rawId.split(":")[0].split("@")[0];
+        waState.pushName = waSock?.user?.name || "Admin Pandawa";
+        waState.lastError = "";
+        console.log(`[WA Linked Device] Terhubung sebagai ${waState.pushName} (${waState.phoneNumber})`);
+      }
+
+      if (connection === "close") {
+        const statusCode = lastDisconnect?.error?.output?.statusCode;
+        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+        waState.status = "DISCONNECTED";
+        waState.qrDataUrl = "";
+        waSock = null;
+
+        if (!shouldReconnect) {
+          console.log("[WA Linked Device] Perangkat di-logout dari HP. Menghapus sesi lokal...");
+          fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+          waState.phoneNumber = "";
+          waState.pushName = "";
+        } else {
+          const cfg = await getWaSettings().catch(() => ({ provider: "LINKED_DEVICE" }));
+          if (cfg.provider === "LINKED_DEVICE") {
+            setTimeout(() => connectLinkedDevice().catch(() => {}), 4000);
+          }
+        }
+      }
+    });
+  } catch (err) {
+    waState.status = "DISCONNECTED";
+    waState.lastError = err.message;
+  } finally {
+    isStartingSocket = false;
+  }
+
+  return waState;
+}
+
+async function logoutLinkedDevice() {
+  try {
+    if (waSock) {
+      await waSock.logout().catch(() => {});
+      waSock.end?.();
+      waSock = null;
+    }
+  } catch (_) {}
+
+  if (fs.existsSync(AUTH_DIR)) {
+    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+  }
+  waState = {
+    status: "DISCONNECTED",
+    qrDataUrl: "",
+    phoneNumber: "",
+    pushName: "",
+    lastError: "",
+  };
+  return waState;
+}
+
+function getDeviceStatus() {
+  return { ...waState };
+}
+
+// ================= 3. PENGIRIMAN MULTI-PROVIDER =================
+async function dispatchSingleMessage(noHpRaw, pesan) {
+  const phone = formatPhoneIndo(noHpRaw);
+  if (!phone) throw new Error("Nomor WhatsApp tidak valid atau kosong.");
+
+  const cfg = await getWaSettings();
+  const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
+
+  if (provider === "LINKED_DEVICE") {
+    if (!waSock || waState.status !== "CONNECTED") {
+      throw new Error("Perangkat WA belum tertaut (Disconnected). Silakan scan QR di menu Pengaturan Gateway.");
+    }
+    const jid = `${phone}@s.whatsapp.net`;
+    await waSock.sendMessage(jid, { text: String(pesan) });
+    return { ok: true, provider: "LINKED_DEVICE" };
+  }
+
+  if (provider === "FONNTE") {
+    if (!cfg.api_token) throw new Error("API Token Fonnte belum diisi di Pengaturan Gateway.");
+    const url = cfg.api_url?.trim() || "https://api.fonnte.com/send";
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: cfg.api_token.trim(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        target: phone,
+        message: String(pesan),
+        countryCode: "62",
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.status === false) {
+      throw new Error(data.reason || data.detail || `Fonnte HTTP ${resp.status}`);
+    }
+    return { ok: true, provider: "FONNTE" };
+  }
+
+  if (provider === "WABLAS") {
+    if (!cfg.api_token || !cfg.api_url) {
+      throw new Error("Server URL & API Token Wablas wajib diisi di Pengaturan Gateway.");
+    }
+    const baseUrl = cfg.api_url.trim().replace(/\/+$/, "");
+    const endpoint = baseUrl.includes("/api/") ? baseUrl : `${baseUrl}/api/send-message`;
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: cfg.api_token.trim(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        phone,
+        message: String(pesan),
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.status === false) {
+      throw new Error(data.message || `Wablas HTTP ${resp.status}`);
+    }
+    return { ok: true, provider: "WABLAS" };
+  }
+
+  throw new Error("Mode MANUAL_WAME aktif. Pengiriman otomatis dinonaktifkan.");
+}
+
+// ================= 4. WORKER ANTREAN ANTI-SPAM (RANDOM DELAY) =================
+async function enqueueMessages(items) {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  let inserted = 0;
+  for (const item of items) {
+    const phone = formatPhoneIndo(item.no_hp);
+    if (!phone || !item.pesan) continue;
+    await db.query(
+      `INSERT INTO wa_queue (pelanggan_id, nama_penerima, no_hp, pesan, status, created_at)
+       VALUES ($1, $2, $3, $4, 'PENDING', NOW())`,
+      [item.pelanggan_id || null, String(item.nama || ""), phone, String(item.pesan)]
+    );
+    inserted++;
+  }
+  triggerWorkerImmediately();
+  return inserted;
+}
+
+function triggerWorkerImmediately() {
+  if (!isWorkerRunning) {
+    if (workerTimer) clearTimeout(workerTimer);
+    workerTimer = setTimeout(processNextQueueItem, 300);
+  }
+}
+
+function startQueueWorker() {
+  if (workerTimer) clearTimeout(workerTimer);
+  workerTimer = setTimeout(processNextQueueItem, 3000);
+}
+
+async function processNextQueueItem() {
+  if (isWorkerRunning) return;
+  isWorkerRunning = true;
+
+  let nextDelayMs = 5000;
+
+  try {
+    const cfg = await getWaSettings();
+    const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
+
+    if (provider === "MANUAL_WAME") {
+      nextDelayMs = 10000;
+    } else if (provider === "LINKED_DEVICE" && waState.status !== "CONNECTED") {
+      nextDelayMs = 6000;
+    } else {
+      const qRes = await db.query(
+        "SELECT * FROM wa_queue WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1"
+      );
+
+      if (qRes.rows.length > 0) {
+        const job = qRes.rows[0];
+        try {
+          const sentRes = await dispatchSingleMessage(job.no_hp, job.pesan);
+          await db.query(
+            `UPDATE wa_queue
+             SET status = 'SENT', provider_used = $1, sent_at = NOW(), error_msg = ''
+             WHERE id = $2`,
+            [sentRes.provider, job.id]
+          );
+        } catch (sendErr) {
+          await db.query(
+            `UPDATE wa_queue
+             SET status = 'FAILED', provider_used = $1, error_msg = $2
+             WHERE id = $3`,
+            [provider, sendErr.message, job.id]
+          );
+        }
+
+        // Hitung jeda acak (random delay) dalam milidetik
+        const minSec = Math.max(2, Number(cfg.delay_min) || 8);
+        const maxSec = Math.max(minSec, Number(cfg.delay_max) || 15);
+        const randomSec = Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec;
+        nextDelayMs = randomSec * 1000;
+      } else {
+        nextDelayMs = 4000;
+      }
+    }
+  } catch (err) {
+    console.error("[WA Queue Worker Error]:", err.message);
+    nextDelayMs = 8000;
+  } finally {
+    isWorkerRunning = false;
+    workerTimer = setTimeout(processNextQueueItem, nextDelayMs);
+  }
+}
+
+module.exports = {
+  ensureBroadcastTablesAndSeed,
+  resetDefaultTemplates,
+  getWaSettings,
+  connectLinkedDevice,
+  logoutLinkedDevice,
+  getDeviceStatus,
+  dispatchSingleMessage,
+  enqueueMessages,
+};

@@ -1,0 +1,302 @@
+<!-- File: public/pages/keuangan.html -->
+<section id="page-keuangan" class="page-section">
+    <!-- HEADER BAR -->
+    <div class="page-header-bar">
+        <div>
+            <h4>Keuangan & Cashflow</h4>
+            <p>Manajemen arus kas operasional, rekap setoran billing & buku piutang/hutang</p>
+        </div>
+
+        <div class="header-action-group">
+            <div class="dropdown">
+                <button class="btn btn-subtle dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                    aria-expanded="false">
+                    <i class="bi bi-printer"></i>
+                    <span>Print / PDF</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                    <li>
+                        <button type="button" class="dropdown-item py-2 fw-600 small"
+                            onclick="cetakLaporanKeuangan('ringkas')">
+                            <i class="bi bi-file-earmark-text text-primary me-2"></i>Cetak Rekap Ringkas (1 Halaman)
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item py-2 fw-600 small"
+                            onclick="cetakLaporanKeuangan('detail')">
+                            <i class="bi bi-list-columns-reverse text-emerald me-2"></i>Cetak Rincian Tabel Aktif
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <button type="button" class="btn btn-subtle" onclick="refreshSemuaKeuangan()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh</span>
+            </button>
+
+            <button type="button" class="btn btn-primary-solid" id="btn-primary-keu-add"
+                onclick="handlePrimaryKeuAction()">
+                <i class="bi bi-plus-lg"></i>
+                <span id="btn-primary-keu-label">Catat Transaksi Kas</span>
+            </button>
+        </div>
+    </div>
+    <!-- 👇 TAMBAHKAN BLOK KARTU KONSOLIDASI GABUNGAN DI SINI 👇 -->
+    <div class="surface-card mb-3 p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="badge bg-primary-soft text-primary rounded-2 px-2 py-1">
+                        <i class="bi bi-layers-fill"></i>
+                    </span>
+                    <span class="small fw-800 text-uppercase tracking-wide">
+                        Konsolidasi Laba Bersih Gabungan (FTTH + Hotspot)
+                    </span>
+                    <span class="small text-muted-custom fw-700 mono-num" id="stat-keu-konsolidasi-periode"></span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3 small text-muted-custom mt-1">
+                    <span>FTTH & Kas: <strong class="text-emerald mono-num" id="stat-keu-konsol-ftth">Rp 0</strong></span>
+                    <span>&bull;</span>
+                    <span>Voucher Hotspot: <strong class="text-primary mono-num" id="stat-keu-konsol-hotspot">Rp 0</strong></span>
+                    <span>&bull;</span>
+                    <span>Pengeluaran: <strong class="text-rose mono-num" id="stat-keu-konsol-keluar">Rp 0</strong></span>
+                </div>
+            </div>
+            <div class="text-md-end">
+                <div class="small fw-600 text-muted-custom">Profit Bersih Terkonsolidasi</div>
+                <div class="fw-800 mono-num fs-4 text-emerald" id="stat-keu-konsol-net">Rp 0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RINGKASAN NERACA KAS & PIUTANG (4 METRIC TILES) -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-emerald-soft text-emerald">
+                    <i class="bi bi-arrow-down-left-circle-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Pemasukan <span id="stat-keu-periode-label" class="fw-700"></span></div>
+                    <div class="metric-value mono-num text-emerald fs-5 mt-1" id="stat-keu-masuk">Rp 0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-rose-soft text-rose">
+                    <i class="bi bi-arrow-up-right-circle-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Pengeluaran (Cash Out)</div>
+                    <div class="metric-value mono-num text-rose fs-5 mt-1" id="stat-keu-keluar">Rp 0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-primary-soft text-primary">
+                    <i class="bi bi-wallet2"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Saldo Kas Bersih</div>
+                    <div class="metric-value mono-num text-link-blue fs-5 mt-1" id="stat-keu-saldo">Rp 0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-indigo-soft text-indigo">
+                    <i class="bi bi-journal-bookmark-fill"></i>
+                </div>
+                <div class="min-w-0 w-100">
+                    <div class="metric-label">Sisa Piutang & Hutang</div>
+                    <div class="d-flex flex-column gap-1 mt-1 small fw-700 mono-num">
+                        <span class="text-emerald" id="stat-keu-piutang">Piutang: Rp 0</span>
+                        <span class="text-rose" id="stat-keu-hutang">Hutang: Rp 0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTAINER FORM INLINE (GAYA PSB) -->
+    <div id="keuangan-form-container"></div>
+
+    <!-- NAVIGASI SUB-TAB -->
+    <div class="keu-subtab-bar mb-3">
+        <button type="button" class="keu-subtab-btn active" id="tab-btn-cashflow"
+            onclick="pindahTabKeuangan('cashflow')">
+            <i class="bi bi-arrow-left-right"></i>
+            <span>Cashflow <small class="opacity-75 fw-500">(Kas Masuk & Keluar)</small></span>
+        </button>
+        <button type="button" class="keu-subtab-btn" id="tab-btn-piutang" onclick="pindahTabKeuangan('piutang')">
+            <i class="bi bi-book-half"></i>
+            <span>Piutang & Hutang <small class="opacity-75 fw-500">(Debitur & Kreditur)</small></span>
+        </button>
+    </div>
+
+    <!-- ================= PANEL 1: CASHFLOW ================= -->
+    <div id="panel-keu-cashflow" class="surface-card">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0 d-inline">Mutasi Kas & Arus Keuangan</h6>
+                <span class="badge bg-primary-soft text-link-blue ms-2 mono-num" id="info-jumlah-cf">0 transaksi</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel Cashflow -->
+        <div class="tbl-toolbar">
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="cf-page-size" class="tbl-show-label">
+                    Show
+                </label>
+                <select
+                    id="cf-page-size"
+                    class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changeCfPageSize(this.value)"
+                >
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="cf-search" class="form-control form-control-sm" style="width: 220px;"
+                    placeholder="Cari uraian, kategori, nota..." oninput="handleCfFilterChange()" />
+
+                <input type="month" id="cf-filter-bulan" class="form-control form-control-sm mono-num"
+                    style="width: 155px;" title="Filter Bulan (Kosongkan untuk semua)"
+                    onchange="loadCashflow()" />
+
+                <select id="cf-filter-jenis" class="form-select form-select-sm" style="width: 155px;"
+                    onchange="handleCfFilterChange()">
+                    <option value="ALL">Semua Arus Kas</option>
+                    <option value="MASUK">Pemasukan (+)</option>
+                    <option value="KELUAR">Pengeluaran (-)</option>
+                </select>
+
+                <select id="cf-filter-sumber" class="form-select form-select-sm" style="width: 175px;"
+                    onchange="handleCfFilterChange()">
+                    <option value="ALL">Semua Sumber</option>
+                    <option value="MANUAL">Kas Operasional</option>
+                    <option value="BILLING_REKAP">Rekap Billing</option>
+                    <option value="PIUTANG">Mutasi Piutang/Hutang</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tanggal & Kode</th>
+                        <th>Arus & Kategori</th>
+                        <th>Uraian Transaksi</th>
+                        <th>Metode & PIC</th>
+                        <th class="text-end">Nominal</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="cashflow-tbody">
+                    <tr class="empty-row">
+                        <td colspan="6" class="text-center py-4 text-muted-custom">Memuat data mutasi kas...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div
+            id="cf-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+        >
+            <small id="cf-page-info" class="text-muted-custom fw-600">
+                Menampilkan 0–0 dari 0 transaksi
+            </small>
+            <div id="cf-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 2: PIUTANG & HUTANG ================= -->
+    <div id="panel-keu-piutang" class="surface-card d-none">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0 d-inline">Buku Piutang & Hutang</h6>
+                <span class="badge bg-indigo-soft text-indigo ms-2 mono-num" id="info-jumlah-pk">0 catatan</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel Piutang & Hutang -->
+        <div class="tbl-toolbar">
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="pk-page-size" class="tbl-show-label">
+                    Show
+                </label>
+                <select
+                    id="pk-page-size"
+                    class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changePkPageSize(this.value)"
+                >
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="pk-search" class="form-control form-control-sm" style="width: 230px;"
+                    placeholder="Cari nama pihak / keterangan..." oninput="handlePkFilterChange()" />
+
+                <select id="pk-filter-tipe" class="form-select form-select-sm" style="width: 185px;"
+                    onchange="handlePkFilterChange()">
+                    <option value="ALL">Semua (Debitur & Kreditur)</option>
+                    <option value="DEBITUR">Debitur (Piutang)</option>
+                    <option value="KREDITUR">Kreditur (Hutang)</option>
+                </select>
+
+                <select id="pk-filter-status" class="form-select form-select-sm" style="width: 165px;"
+                    onchange="handlePkFilterChange()">
+                    <option value="ALL">Semua Status</option>
+                    <option value="BELUM">Belum Lunas & Dicicil</option>
+                    <option value="Lunas">Sudah Lunas</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Pihak & Klasifikasi</th>
+                        <th>Keterangan & Jatuh Tempo</th>
+                        <th>Rincian Nilai</th>
+                        <th>Status</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="piutang-tbody">
+                    <tr class="empty-row">
+                        <td colspan="5" class="text-center py-4 text-muted-custom">Memuat data piutang & hutang...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div
+            id="pk-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+        >
+            <small id="pk-page-info" class="text-muted-custom fw-600">
+                Menampilkan 0–0 dari 0 catatan
+            </small>
+            <div id="pk-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+</section>

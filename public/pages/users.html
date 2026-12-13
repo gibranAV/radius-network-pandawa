@@ -1,0 +1,43 @@
+<!-- File: public/pages/users.html -->
+<section id="page-users" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Manajemen Akun & Hak Akses</h4>
+            <p>Atur akun Super Admin, Kasir, dan Teknisi Lapangan</p>
+        </div>
+        <div class="header-action-group">
+            <button type="button" class="btn btn-primary-solid" onclick="openUserForm()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Tambah Pengguna</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="user-form-container"></div>
+
+    <div class="surface-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h6 class="fw-800 mb-0">Daftar Pengguna Sistem</h6>
+            <div class="page-toolbar-actions d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-subtle" onclick="loadUsers()">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Nama Lengkap</th>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="users-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</section>

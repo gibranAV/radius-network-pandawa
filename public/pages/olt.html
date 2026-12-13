@@ -1,0 +1,196 @@
+<!-- File: public/pages/olt.html -->
+<section id="page-olt" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Manajemen Multi-OLT & Optik</h4>
+            <p>Kelola Perangkat OLT, serta monitoring redaman</p>
+        </div>
+        <div class="header-action-group">
+            <button type="button" class="btn btn-primary-solid" onclick="openOltForm()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Tambah Perangkat OLT</span>
+            </button>
+            <button type="button" class="btn btn-mikrotik-sync" id="btn-sync-olt-all" onclick="syncAllOltData()">
+                <i class="bi bi-arrow-repeat"></i>
+                <span>Sinkronisasi OLT & ONU</span>
+            </button>
+            <button type="button" class="btn btn-subtle" onclick="initOltPage()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="olt-form-container"></div>
+
+    <!-- RINGKASAN KPI MULTI-OLT & REDAMAN OPTIK -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="mini-stat-box h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="metric-label">Perangkat OLT</span>
+                    <span class="badge bg-primary-soft text-primary rounded-pill"><i class="bi bi-hdd-rack-fill"></i></span>
+                </div>
+                <div class="metric-value mono-num" id="kpi-olt-total">0</div>
+                <small class="text-muted-custom" id="kpi-olt-online">0 OLT Online</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="mini-stat-box h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="metric-label">Kapasitas PON & ODP</span>
+                    <span class="badge bg-indigo-soft text-indigo rounded-pill"><i class="bi bi-diagram-3-fill"></i></span>
+                </div>
+                <div class="metric-value mono-num" id="kpi-olt-pon">0 PON</div>
+                <small class="text-muted-custom" id="kpi-olt-odp">0 ODP terhubung</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="mini-stat-box h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="metric-label">ONU Online & Sehat</span>
+                    <span class="badge bg-emerald-soft text-emerald rounded-pill"><i class="bi bi-activity"></i></span>
+                </div>
+                <div class="metric-value mono-num text-emerald" id="kpi-onu-online">0</div>
+                <small class="text-muted-custom" id="kpi-onu-sehat">0 sinyal di atas -25 dBm</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="mini-stat-box h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="metric-label">Redaman Kritis / LOS</span>
+                    <span class="badge bg-rose-soft text-rose rounded-pill"><i class="bi bi-exclamation-triangle-fill"></i></span>
+                </div>
+                <div class="metric-value mono-num text-rose" id="kpi-onu-kritis">0</div>
+                <small class="text-muted-custom">Batas aman &gt; -27.7 dBm</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAVIGASI SUB-TAB MODUL OLT -->
+    <div class="mb-3">
+        <div class="keu-subtab-bar">
+            <button type="button" class="keu-subtab-btn active" id="tab-btn-olt-devices" onclick="switchOltTab('devices')">
+                <i class="bi bi-hdd-rack-fill"></i>
+                <span>1. Perangkat Multi-OLT</span>
+            </button>
+            <button type="button" class="keu-subtab-btn" id="tab-btn-olt-onu" onclick="switchOltTab('onu')">
+                <i class="bi bi-broadcast-pin"></i>
+                <span>2. Monitoring Redaman & Sync Nama ONU</span>
+            </button>
+            <button type="button" class="keu-subtab-btn" id="tab-btn-olt-pon" onclick="switchOltTab('pon')">
+                <i class="bi bi-diagram-3-fill"></i>
+                <span>3. Pemetaan Port PON &rarr; ODP</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- PANEL 1: DAFTAR PERANGKAT MULTI-OLT -->
+    <div id="olt-panel-devices" class="surface-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0">Daftar Perangkat OLT Terdaftar</h6>
+                <small class="text-muted-custom" id="info-jumlah-olt">0 perangkat OLT</small>
+            </div>
+            <div class="page-toolbar-actions d-flex flex-wrap gap-2">
+                <input type="text" id="search-olt-devices" class="form-control form-control-sm full-mobile"
+                    placeholder="Cari nama OLT, IP, vendor..." oninput="renderOltDevicesTable()">
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Perangkat OLT</th>
+                        <th>IP & Protokol</th>
+                        <th>Kapasitas & Uplink</th>
+                        <th>Beban ONU</th>
+                        <th>Status Koneksi</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="olt-devices-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- PANEL 2: MONITORING REDAMAN OPTIK & SYNC NAMA PELANGGAN KE OLT -->
+    <div id="olt-panel-onu" class="surface-card" style="display: none;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0">Monitoring Redaman Optik & Sinkronisasi Nama Pelanggan</h6>
+                <small class="text-muted-custom">Format penamaan otomatis ke OLT: <span class="mono-num fw-700 text-link-blue">ID_SECRET_NAMA_PELANGGAN</span></small>
+            </div>
+            <div class="page-toolbar-actions d-flex flex-wrap gap-2">
+                <input type="text" id="search-olt-onu" class="form-control form-control-sm full-mobile"
+                    placeholder="Cari ID Secret, nama pelanggan, SN ONT..." oninput="renderOltOnuTable()">
+                <select id="filter-onu-olt" class="form-select form-select-sm" onchange="renderOltOnuTable()">
+                    <option value="ALL">Semua OLT</option>
+                </select>
+                <select id="filter-onu-signal" class="form-select form-select-sm" onchange="renderOltOnuTable()">
+                    <option value="ALL">Semua Sinyal</option>
+                    <option value="SEHAT">Sinyal Sehat (&gt; -25 dBm)</option>
+                    <option value="WASPADA">Waspada (-25.1 s/d -27.6 dBm)</option>
+                    <option value="KRITIS">Kritis (&le; -27.7 dBm) / LOS</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-primary-solid" onclick="openOnuSlotForm()">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Registrasi Slot ONU</span>
+                </button>
+                <button type="button" class="btn btn-sm btn-mikrotik-sync" id="btn-bulk-sync-names" onclick="bulkSyncNamesToOlt()">
+                    <i class="bi bi-cloud-upload-fill"></i>
+                    <span>Sync Semua Nama ke OLT</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Pelanggan & Format OLT</th>
+                        <th>OLT / PON / ID ONU</th>
+                        <th>SN ONT & ODP</th>
+                        <th>Redaman RX</th>
+                        <th>Status ONU</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="olt-onu-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- PANEL 3: PEMETAAN KAPASITAS PORT PON -> ODP -->
+    <div id="olt-panel-pon" class="surface-card" style="display: none;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0">Pemetaan Topologi OLT &rarr; Port PON &rarr; ODP</h6>
+                <small class="text-muted-custom">Hubungkan setiap titik ODP lapangan ke unit OLT dan nomor Port PON agar distribusi klien seimbang</small>
+            </div>
+            <div class="page-toolbar-actions d-flex flex-wrap gap-2">
+                <input type="text" id="search-olt-pon" class="form-control form-control-sm full-mobile"
+                    placeholder="Cari nama ODP atau OLT..." oninput="renderOltPonMappingTable()">
+                <select id="filter-pon-olt" class="form-select form-select-sm" onchange="renderOltPonMappingTable()">
+                    <option value="ALL">Semua OLT</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Perangkat ODP</th>
+                        <th>Klien Aktif / Port</th>
+                        <th>Perangkat OLT Induk</th>
+                        <th>Port PON</th>
+                        <th class="text-end">Simpan Relasi</th>
+                    </tr>
+                </thead>
+                <tbody id="olt-pon-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</section>

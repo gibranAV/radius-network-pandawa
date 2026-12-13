@@ -1,0 +1,122 @@
+<!-- File: public/pages/infrastruktur.html -->
+<section id="page-infrastruktur" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Data Infrastruktur Jaringan</h4>
+            <p>Daftar Server / OLT, ODC, dan ODP</p>
+        </div>
+        <div class="header-action-group">
+            <div class="dropdown">
+                <button class="btn btn-excel dropdown-toggle"
+                    type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                    <span>Excel</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="#" onclick="downloadInfraExcel('kosong'); return false;">
+                            <i class="bi bi-file-earmark-plus text-primary me-2"></i> Unduh Template Kosongan
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="#" onclick="downloadInfraExcel('isi'); return false;">
+                            <i class="bi bi-file-earmark-spreadsheet text-success me-2"></i> Unduh Data (Template Isi)
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="#" onclick="openUploadInfraExcelModal(); return false;">
+                            <i class="bi bi-cloud-arrow-up-fill text-warning me-2"></i> Unggah File Excel (.xlsx)
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <button type="button" class="btn btn-primary-solid" onclick="openInfraForm()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Tambah Perangkat</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="infra-form-container"></div>
+
+    <div class="surface-card">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="fw-800 mb-0" style="font-size: 1.02rem;">Database Perangkat Terdaftar</h6>
+                <span class="badge bg-primary-soft text-primary rounded-pill mono-num px-2 py-1" id="infra-total-badge">0 perangkat</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel -->
+        <div class="tbl-toolbar">
+            <!-- Show Entri: di bawah saat mobile (order-2), di kiri saat desktop (order-lg-1) -->
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="infra-page-size" class="tbl-show-label">
+                    Show
+                </label>
+                <select
+                    id="infra-page-size"
+                    class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changeInfraPageSize(this.value)"
+                >
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <!-- Filter: di atas saat mobile (order-1), di kanan saat desktop (order-lg-2) -->
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="search-infra"
+                    class="form-control form-control-sm rounded-3 px-3 full-mobile"
+                    style="width: 230px;"
+                    placeholder="Cari nama / kode / uplink..." oninput="handleInfraFilterChange()">
+
+                <select id="filter-infra-jenis" class="form-select form-select-sm rounded-3 fw-600"
+                    style="width: 165px;"
+                    onchange="handleInfraFilterChange()">
+                    <option value="ALL">Semua Jenis</option>
+                    <option value="SERVER">Server / OLT</option>
+                    <option value="ODC">ODC</option>
+                    <option value="ODP">ODP</option>
+                </select>
+
+                <button type="button" class="btn btn-sm btn-subtle rounded-3 d-inline-flex align-items-center justify-content-center gap-1"
+                    style="white-space: nowrap;"
+                    onclick="loadInfrastruktur()" title="Muat Ulang Data">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="infra-list-wrapper">
+            <table class="infra-modern-table w-100">
+                <thead>
+                    <tr>
+                        <th style="width: 17%;">ID & Nama</th>
+                        <th style="width: 17%;">Jenis & Uplink</th>
+                        <th style="width: 15%;">Splitter Passive</th>
+                        <th style="width: 15%;">Distribusi & Port</th>
+                        <th style="width: 15%;">Status & Catatan</th>
+                        <th style="width: 21%;" class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="infra-tbody"></tbody>
+            </table>
+        </div>
+
+        <div
+            id="infra-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+        >
+            <small id="infra-page-info" class="text-muted-custom fw-600">
+                Menampilkan 0–0 dari 0 perangkat
+            </small>
+            <div id="infra-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+</section>

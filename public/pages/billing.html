@@ -1,0 +1,149 @@
+<!-- File: public/pages/billing.html -->
+<section id="page-billing" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Billing Tagihan & Kontrol Isolir</h4>
+            <p>Kelola siklus Fixed & Anniversary Billing, pelunasan otomatis ke kas, notifikasi WA, dan isolir PPPoE</p>
+        </div>
+        <div class="header-action-group">
+            <button type="button" class="btn btn-rose-soft" onclick="jalankanAutoIsolirManual()">
+                <i class="bi bi-shield-exclamation"></i>
+                <span>Cek Auto-Isolir Sekarang</span>
+            </button>
+            <button type="button" class="btn btn-primary-solid" onclick="loadBilling(true)">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh & Sinkronkan</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 Kartu Ringkasan KPI Billing -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Potensi Tagihan Aktif</span>
+                    <span class="badge bg-primary-soft text-primary rounded-2"><i class="bi bi-wallet2"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5" id="stat-bill-omzet">Rp 0</div>
+                <small class="text-muted-custom" id="stat-bill-komposisi">0 Fixed • 0 Anniv</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Sudah Lunas</span>
+                    <span class="badge bg-emerald-soft text-emerald rounded-2"><i class="bi bi-check-circle-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-emerald" id="stat-bill-lunas">Rp 0</div>
+                <small class="text-muted-custom" id="stat-bill-lunas-count">0 Klien Lunas</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Belum Terbayar</span>
+                    <span class="badge bg-amber-soft text-amber rounded-2"><i class="bi bi-hourglass-split"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-warning" id="stat-bill-belum">Rp 0</div>
+                <small class="text-muted-custom" id="stat-bill-tempo-info">0 Jatuh Tempo H-1 / H-0</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Klien Terisolir</span>
+                    <span class="badge bg-rose-soft text-rose rounded-2"><i class="bi bi-slash-circle-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-danger" id="stat-bill-isolir">0 Klien</div>
+                <small class="text-muted-custom">Otomatis lewat H+1 tempo</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container Form Inline Edit Data Klien / Atur Tagihan -->
+    <div id="billing-form-container" class="mb-4"></div>
+
+    <!-- Tabel Daftar Tagihan Pelanggan -->
+    <div class="surface-card">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="fw-800 mb-0">Daftar Tagihan Pelanggan</h6>
+                <span class="badge bg-primary-soft text-primary rounded-pill mono-num px-2 py-1" id="info-jumlah-billing">0 tagihan</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel -->
+        <div class="tbl-toolbar">
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="billing-page-size" class="tbl-show-label">
+                    Show
+                </label>
+                <select
+                    id="billing-page-size"
+                    class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changeBillingPageSize(this.value)"
+                >
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="bill-search" class="form-control form-control-sm rounded-3 px-3"
+                    style="width: 200px;" placeholder="Cari nama / PPPoE..." oninput="handleBillingFilterChange()">
+                <select id="bill-filter-tipe" class="form-select form-select-sm rounded-3" style="width: 155px;" onchange="handleBillingFilterChange()">
+                    <option value="ALL">Semua Siklus</option>
+                    <option value="Anniversary Billing">Anniversary Billing</option>
+                    <option value="Fixed Billing">Fixed Billing</option>
+                </select>
+                <select id="bill-filter-status" class="form-select form-select-sm rounded-3" style="width: 195px;" onchange="handleBillingFilterChange()">
+                    <option value="ALL">Semua Status</option>
+                    <option value="Perlu Jatuh Tempo">Perlu Atur Jatuh Tempo</option>
+                    <option value="Belum Bayar">Belum Bayar</option>
+                    <option value="Akan Jatuh Tempo">Akan Jatuh Tempo (H-1)</option>
+                    <option value="Jatuh Tempo Hari Ini">Jatuh Tempo Hari Ini (H-0)</option>
+                    <option value="Isolir">Isolir</option>
+                    <option value="Lunas">Lunas</option>
+                    <option value="Nonaktif">Nonaktif (Putus Langganan)</option>
+                </select>
+                <select id="bill-filter-odp" class="form-select form-select-sm rounded-3" style="width: 155px;" onchange="handleBillingFilterChange()">
+                    <option value="ALL">Semua ODP</option>
+                </select>
+                <select id="bill-sort-jadwal" class="form-select form-select-sm rounded-3" style="width: 175px;" onchange="handleBillingFilterChange()">
+                    <option value="DEFAULT">Urutan Default</option>
+                    <option value="ASC">Tempo Terdekat / Telat</option>
+                    <option value="DESC">Tempo Terjauh</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Pelanggan & PPPoE</th>
+                        <th>Tagihan & Paket</th>
+                        <th>Siklus</th>
+                        <th>Jatuh Tempo</th>
+                        <th>Status & Keterangan</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="billing-tbody"></tbody>
+            </table>
+        </div>
+
+        <div
+            id="billing-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+        >
+            <small id="billing-page-info" class="text-muted-custom fw-600">
+                Menampilkan 0–0 dari 0 tagihan
+            </small>
+            <div id="billing-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,218 @@
+<!-- File: public/pages/tiket.html -->
+<section id="page-tiket" class="page-section">
+    <!-- HEADER BAR -->
+    <div class="page-header-bar">
+        <div>
+            <h4>Pusat Tiket Layanan & Gangguan</h4>
+            <p>Link pendaftaran mandiri calon klien (PSB) & penanganan tiket gangguan lapangan</p>
+        </div>
+
+        <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="refreshTiketAll()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh</span>
+            </button>
+
+            <button type="button" class="btn btn-primary-solid" id="btn-tiket-primary-action"
+                onclick="handleTiketPrimaryAction()">
+                <i class="bi bi-plus-lg"></i>
+                <span id="btn-tiket-primary-label">Buat Link Tiket PSB</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 METRIC TILES RINGKASAN TIKET (SELARAS HOTSPOT) -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-amber-soft text-amber">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Link PSB Menunggu Klien</div>
+                    <div class="metric-value mono-num text-amber fs-5 mt-1" id="kpi-tpsb-waiting">0 tiket</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-primary-soft text-primary">
+                    <i class="bi bi-person-check-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">PSB Siap Verifikasi</div>
+                    <div class="metric-value mono-num text-link-blue fs-5 mt-1" id="kpi-tpsb-verify">0 tiket</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-rose-soft text-rose">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Gangguan Aktif (Open/Proses)</div>
+                    <div class="metric-value mono-num text-rose fs-5 mt-1" id="kpi-tgg-open">0 tiket</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-emerald-soft text-emerald">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Gangguan Selesai</div>
+                    <div class="metric-value mono-num text-emerald fs-5 mt-1" id="kpi-tgg-done">0 tiket</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTAINER FORM INLINE -->
+    <div id="tiket-inline-form-container"></div>
+
+    <!-- NAVIGASI 2 SUB-TAB TIKET (MENGGUNAKAN KEU-SUBTAB-BAR SEPERTI HOTSPOT) -->
+    <div class="keu-subtab-bar mb-3">
+        <button type="button" class="keu-subtab-btn active" id="tab-btn-psb" onclick="switchTiketTab('psb')">
+            <i class="bi bi-person-plus-fill"></i>
+            <span>Tiket PSB (Link Klien)</span>
+            <span class="badge bg-primary-soft text-link-blue ms-1 mono-num" id="badge-tab-tpsb">0</span>
+        </button>
+
+        <button type="button" class="keu-subtab-btn" id="tab-btn-gangguan" onclick="switchTiketTab('gangguan')">
+            <i class="bi bi-tools"></i>
+            <span>Tiket Gangguan</span>
+            <span class="badge bg-rose-soft text-rose ms-1 mono-num" id="badge-tab-tgg">0</span>
+        </button>
+    </div>
+
+    <!-- ================= PANEL 1: TIKET PSB (SELF-SERVICE LINK) ================= -->
+    <div id="panel-tiket-psb" class="surface-card">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0 d-inline">Daftar Tiket Pemasangan Baru (Link Klien)</h6>
+                <span class="badge bg-primary-soft text-link-blue ms-2 mono-num" id="info-jumlah-tpsb">0 tiket</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter -->
+        <div class="tbl-toolbar">
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="tpsb-page-size" class="tbl-show-label">Show</label>
+                <select id="tpsb-page-size" class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changeTiketPsbPageSize(this.value)">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="tpsb-search" class="form-control form-control-sm" style="width: 220px;"
+                    placeholder="Cari kode, nama, WA, ODP..." oninput="handleTiketPsbFilter()" />
+
+                <select id="tpsb-filter-status" class="form-select form-select-sm" style="width: 185px;"
+                    onchange="handleTiketPsbFilter()">
+                    <option value="ALL">Semua Status PSB</option>
+                    <option value="Menunggu Klien">Menunggu Klien</option>
+                    <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+                    <option value="Diteruskan ke PSB">Diteruskan ke PSB</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kode & Waktu</th>
+                        <th>Calon Pelanggan</th>
+                        <th>Paket & Request WiFi</th>
+                        <th>Lokasi & ODP</th>
+                        <th>Status Tiket</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-tiket-psb">
+                    <tr class="empty-row">
+                        <td colspan="6" class="text-center py-4 text-muted-custom">Memuat tiket PSB...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tpsb-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
+            <small id="tpsb-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 tiket</small>
+            <div id="tpsb-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 2: TIKET GANGGUAN ================= -->
+    <div id="panel-tiket-gangguan" class="surface-card d-none">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0 d-inline">Daftar Tiket Gangguan & Perbaikan</h6>
+                <span class="badge bg-rose-soft text-rose ms-2 mono-num" id="info-jumlah-tgg">0 tiket</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter -->
+        <div class="tbl-toolbar">
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="tgg-page-size" class="tbl-show-label">Show</label>
+                <select id="tgg-page-size" class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+                    onchange="changeTiketGangguanPageSize(this.value)">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="tgg-search" class="form-control form-control-sm" style="width: 220px;"
+                    placeholder="Cari kode, klien, PPPoE, ODP..." oninput="handleTiketGangguanFilter()" />
+
+                <select id="tgg-filter-status" class="form-select form-select-sm" style="width: 185px;"
+                    onchange="handleTiketGangguanFilter()">
+                    <option value="ALL">Semua Status Gangguan</option>
+                    <option value="Open">Open</option>
+                    <option value="Diproses">Diproses</option>
+                    <option value="Selesai">Selesai</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kode & Prioritas</th>
+                        <th>Pelanggan & PPPoE</th>
+                        <th>ODP & Lokasi</th>
+                        <th>Kategori & Keluhan</th>
+                        <th>Status & Teknisi</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-tiket-gangguan">
+                    <tr class="empty-row">
+                        <td colspan="6" class="text-center py-4 text-muted-custom">Memuat tiket gangguan...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tgg-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
+            <small id="tgg-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 tiket</small>
+            <div id="tgg-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+</section>

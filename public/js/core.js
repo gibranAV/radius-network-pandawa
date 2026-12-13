@@ -1,0 +1,515 @@
+// File: public/js/core.js (CORE ENGINE, AUTH, ROUTER & DYNAMIC PAGE LOADER)
+
+let authToken = localStorage.getItem("pandawa_token") || "";
+let currentUser = null;
+let allPelanggan = [];
+let allPaket = [];
+let allRouters = [];
+let allInfra = [];
+let universalModal = null;
+
+const pageHtmlCache = {};
+const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
+
+const PAGE_TO_PERMISSION = {
+  dashboard: "sec-dashboard",
+  tiket: "sec-ticketing",
+  psb: "sec-psb",
+  pelanggan: "sec-pelanggan",
+  billing: "sec-billing",
+  broadcast: "sec-broadcast",
+  paket: "sec-paket",
+  hotspot: "sec-hotspot",
+  routers: "sec-mikrotik",
+  olt: "sec-olt",
+  infrastruktur: "sec-infra",
+  mapping: "sec-mapping",
+  keuangan: "sec-keuangan",
+  users: "sec-users",
+  settings: "sec-settings",
+};
+
+function canAccessPage(page) {
+  if (!currentUser) return false;
+  if (currentUser.role === "Super Admin") return true;
+  const reqPerm = PAGE_TO_PERMISSION[page];
+  if (!reqPerm) return true;
+  const userPerms = Array.isArray(currentUser.permissions)
+    ? currentUser.permissions
+    : String(currentUser.permissions || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+  return userPerms.includes(reqPerm);
+}
+
+function applyMenuPermissions() {
+  document.querySelectorAll(".nav-link-item").forEach((link) => {
+    const page = link.dataset.page;
+    const li = link.closest("li");
+    const allowed = canAccessPage(page);
+    if (li) li.classList.toggle("d-none", !allowed);
+  });
+
+  // Sembunyikan grup sidebar jika semua sub-menu di dalamnya tidak diizinkan
+  document.querySelectorAll(".nav-group").forEach((group) => {
+    const visibleItems = group.querySelectorAll(".nav-sublist > li:not(.d-none)");
+    group.classList.toggle("d-none", visibleItems.length === 0);
+  });
+}
+
+function getFirstAllowedPage() {
+  const order = Object.keys(PAGE_TO_PERMISSION);
+  for (const p of order) {
+    if (canAccessPage(p)) return p;
+  }
+  return "dashboard";
+}
+
+function setModalSize(size = "default") {
+  const dlg = document.getElementById("universalModalDialog");
+  if (!dlg) return;
+  dlg.className = "modal-dialog modal-dialog-centered modal-dialog-scrollable";
+  if (size === "xl") dlg.classList.add("modal-xl", "modal-fullscreen-sm-down");
+  else if (size === "lg") dlg.classList.add("modal-lg", "modal-fullscreen-sm-down");
+}
+
+function showToast(msg, type = "success") {
+  const container = document.getElementById("toast-container");
+  const bg = type === "error" ? "bg-danger" : type === "warning" ? "bg-warning text-dark" : "bg-success";
+  const el = document.createElement("div");
+  el.className = `toast align-items-center text-white ${bg} border-0 show mb-2 shadow`;
+  el.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body fw-600">${msg}</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="this.closest('.toast').remove()"></button>
+    </div>`;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+async function apiFetch(url, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    ...(options.headers || {}),
+  };
+  const res = await fetch(url, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    logout();
+    throw new Error("Sesi berakhir, silakan login ulang.");
+  }
+  if (!res.ok) throw new Error(data.message || data.error || `Error HTTP ${res.status}`);
+  return data;
+}
+
+function closeInlineForm(containerId) {
+  if (containerId === "infra-form-container" && typeof destroyInfraMapPicker === "function") {
+    destroyInfraMapPicker();
+  }
+  const el = document.getElementById(containerId);
+  if (el) el.innerHTML = "";
+}
+
+// ================= BRANDING ISP (NAMA, LOGO, SUBJUDUL) =================
+window.APP_BRANDING = window.APP_BRANDING || null;
+
+function terapkanBranding(data) {
+  const b = data || {};
+  window.APP_BRANDING = b;
+  const namaIsp = b.nama_isp || "Pandawa Network Solution";
+  const singkat = b.nama_singkat || namaIsp.split(/\s+/)[0].toUpperCase();
+  const subjudul = b.subjudul || "NETWORK NOC";
+  const slogan = b.slogan_login || "Radius, Billing & MikroTik NOC Portal";
+  const logo = b.logo_url || "";
+
+  document.title = `${namaIsp} — Executive ISP & Radius Suite`;
+
+  const brandTitle = document.querySelector("#sidebar .brand-title");
+  if (brandTitle) brandTitle.textContent = singkat;
+  const brandSub = document.querySelector("#sidebar .brand-sub");
+  if (brandSub) brandSub.textContent = subjudul;
+
+  const loginNama = document.getElementById("login-brand-nama");
+  if (loginNama) loginNama.textContent = namaIsp;
+  const loginSlogan = document.getElementById("login-brand-slogan");
+  if (loginSlogan) loginSlogan.textContent = slogan;
+
+  ["brand-logo-sidebar", "brand-logo-login"].forEach((id) => {
+    const img = document.getElementById(id);
+    const fallback = document.getElementById(id + "-icon");
+    if (!img) return;
+    if (logo) {
+      img.src = logo;
+      img.classList.remove("d-none");
+      if (fallback) fallback.classList.add("d-none");
+    } else {
+      img.removeAttribute("src");
+      img.classList.add("d-none");
+      if (fallback) fallback.classList.remove("d-none");
+    }
+  });
+}
+
+async function muatBrandingAwal() {
+  try {
+    const res = await fetch("/api/settings/branding");
+    const data = await res.json();
+    if (data && data.ok) terapkanBranding(data.data);
+  } catch (_) {
+    /* biarkan default */
+  }
+}
+
+// Helper teks brand untuk dokumen cetak & pesan WA
+function brandInfo() {
+  const b = window.APP_BRANDING || {};
+  const namaIsp = b.nama_isp || "Pandawa Network Solution";
+  return {
+    namaIsp,
+    namaSingkat: b.nama_singkat || namaIsp.split(/\s+/)[0].toUpperCase(),
+    alamat: b.alamat || "",
+    noWa: b.no_wa_cs || "",
+    kodeIsp: b.kode_isp || namaIsp.replace(/[^A-Za-z0-9]/g, "").toUpperCase(),
+  };
+}
+window.brandInfo = brandInfo;
+
+document.addEventListener("DOMContentLoaded", () => {
+  const modalEl = document.getElementById("universalModal");
+  universalModal = new bootstrap.Modal(modalEl);
+
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    setModalSize("default");
+  });
+
+  initTheme();
+  initClockAndGreeting();
+  initNavigation();
+  muatBrandingAwal();
+
+  document.getElementById("login-form").addEventListener("submit", handleLogin);
+  document.getElementById("btn-logout").addEventListener("click", logout);
+
+  if (authToken) {
+    bootApp();
+  }
+});
+
+function initTheme() {
+  const saved = localStorage.getItem("pandawa_theme") || "light";
+  document.documentElement.setAttribute("data-theme", saved);
+  updateThemeIcon(saved);
+
+  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("pandawa_theme", next);
+    updateThemeIcon(next);
+  });
+
+  const btnFs = document.getElementById("btn-fullscreen");
+  if (btnFs) {
+    btnFs.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+  }
+}
+
+function updateThemeIcon(theme) {
+  const icon = document.getElementById("theme-icon");
+  if (icon) icon.className = theme === "dark" ? "bi bi-moon-stars-fill text-info" : "bi bi-sun-fill text-warning";
+}
+
+function initClockAndGreeting() {
+  const tick = () => {
+    const now = new Date();
+    const jam = now.getHours();
+    const sapaan = jam < 11 ? "Selamat Pagi" : jam < 15 ? "Selamat Siang" : jam < 18 ? "Selamat Sore" : "Selamat Malam";
+    const nama = currentUser?.nama || "Amrullah";
+    const greetEl = document.getElementById("hero-greeting");
+    if (greetEl) greetEl.textContent = `${sapaan}, ${nama}! 👋`;
+
+    const dateStr = now.toLocaleDateString("id-ID", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+    const dateEl = document.getElementById("hero-date");
+    if (dateEl) dateEl.textContent = dateStr;
+
+    const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(/\./g, ":");
+    const clockEl = document.getElementById("live-clock");
+    if (clockEl) clockEl.textContent = `${timeStr} WIB`;
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("sidebar-backdrop");
+  if (sidebar) sidebar.classList.remove("mobile-open");
+  if (backdrop) backdrop.classList.remove("show");
+}
+
+function initNavigation() {
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("sidebar-backdrop");
+
+  const toggleSidebarState = () => {
+    if (window.innerWidth < 992) {
+      const willOpen = !sidebar.classList.contains("mobile-open");
+      sidebar.classList.toggle("mobile-open", willOpen);
+      if (backdrop) backdrop.classList.toggle("show", willOpen);
+    } else {
+      sidebar.classList.toggle("collapsed");
+    }
+  };
+
+  document.getElementById("btn-toggle-sidebar").addEventListener("click", toggleSidebarState);
+  document.getElementById("btn-close-sidebar").addEventListener("click", closeMobileSidebar);
+  if (backdrop) backdrop.addEventListener("click", closeMobileSidebar);
+
+  document.querySelectorAll(".nav-group-toggle").forEach((toggle) => {
+    toggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const group = toggle.closest(".nav-group");
+      if (group) group.classList.toggle("is-collapsed");
+    });
+  });
+
+  sidebar.addEventListener("click", (e) => {
+    if (e.target.closest("a, button, input, select, .nav-group-toggle, .sidebar-user-box")) return;
+    toggleSidebarState();
+  });
+
+  document.querySelectorAll(".nav-link-item").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      navigateTo(link.dataset.page);
+      closeMobileSidebar();
+    });
+  });
+}
+
+// ================= DYNAMIC HTML LOADER & ROUTING =================
+async function loadPageTemplate(page) {
+  const container = document.getElementById("page-container");
+  if (!container) return;
+
+  if (!pageHtmlCache[page]) {
+    container.innerHTML = `
+      <div class="surface-card text-center py-5">
+        <div class="spinner-border text-primary mb-2" role="status"></div>
+        <div class="text-muted-custom small fw-600">Memuat halaman ${page}...</div>
+      </div>`;
+    const res = await fetch(`/pages/${page}.html`);
+    if (!res.ok) throw new Error(`File /pages/${page}.html tidak ditemukan (HTTP ${res.status})`);
+    pageHtmlCache[page] = await res.text();
+  }
+
+  container.innerHTML = pageHtmlCache[page];
+}
+
+async function navigateTo(page) {
+  if (!canAccessPage(page)) {
+    showToast("Anda tidak memiliki hak akses untuk membuka menu tersebut.", "warning");
+    return;
+  }
+
+  document.querySelectorAll(".nav-link-item").forEach((el) => {
+    const isActive = el.dataset.page === page;
+    el.classList.toggle("active", isActive);
+    if (isActive) {
+      const parentGroup = el.closest(".nav-group");
+      if (parentGroup) parentGroup.classList.remove("is-collapsed");
+    }
+  });
+
+  const titles = {
+    dashboard: "Dashboard & NOC",
+    routers: "NAS Router MikroTik",
+    olt: "Manajemen Multi-OLT & Optik",
+    paket: "Paket Layanan",
+    tiket: "Tiket PSB & Gangguan",
+    psb: "Pemasangan Baru (PSB)",
+    hotspot: "Hotspot & Voucher",
+    pelanggan: "Database Pelanggan",
+    infrastruktur: "Infrastruktur ODP",
+    mapping: "Mapping Topologi & Jalur",
+    billing: "Billing & Isolir",
+    broadcast: "Broadcasting & WA Gateway",
+    keuangan: "Keuangan & Cashflow",
+    users: "Akses Pengguna",
+    settings: "Pengaturan Aplikasi",
+  };
+  document.getElementById("topbar-title").textContent = titles[page] || "Pandawa Network";
+
+  try {
+    await loadPageTemplate(page);
+
+    if (page === "dashboard" && typeof initDashboardPage === "function") await initDashboardPage();
+    if (page === "routers" && typeof loadRouters === "function") await loadRouters();
+    if (page === "olt" && typeof initOltPage === "function") await initOltPage();
+    if (page === "paket" && typeof loadPaket === "function") await loadPaket();
+    if (page === "hotspot" && typeof initHotspotPage === "function") await initHotspotPage();
+    if (page === "psb" && typeof loadPsb === "function") await loadPsb();
+    if (page === "tiket" && typeof initTiketPage === "function") await initTiketPage();
+    if (page === "pelanggan" && typeof loadPelanggan === "function") await loadPelanggan();
+    if (page === "infrastruktur" && typeof loadInfrastruktur === "function") await loadInfrastruktur();
+    if (page === "mapping" && typeof loadMapping === "function") await loadMapping();
+    if (page === "billing" && typeof initBillingPage === "function") await initBillingPage();
+    if (page === "broadcast" && typeof initBroadcastPage === "function") await initBroadcastPage();
+    if (page === "keuangan" && typeof loadKeuangan === "function") await loadKeuangan();
+    if (page === "users" && typeof loadUsers === "function") await loadUsers();
+    if (page === "settings" && typeof initSettingsPage === "function") await initSettingsPage();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ================= AUTH =================
+async function handleLogin(e) {
+  e.preventDefault();
+  const username = document.getElementById("login-username").value.trim();
+  const password = document.getElementById("login-password").value;
+  try {
+    const res = await apiFetch("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    authToken = res.token;
+    currentUser = res.user;
+    localStorage.setItem("pandawa_token", authToken);
+    bootApp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function logout() {
+  authToken = "";
+  currentUser = null;
+  localStorage.removeItem("pandawa_token");
+  closeMobileSidebar();
+  document.getElementById("app-view").classList.add("d-none");
+  document.getElementById("login-view").classList.remove("d-none");
+}
+
+async function bootApp() {
+  try {
+    const me = await apiFetch("/api/auth/me");
+    currentUser = me.user || me;
+    if (me.branding) terapkanBranding(me.branding);
+    const namaUser = (currentUser.nama || currentUser.username || "AMRULLAH").toUpperCase();
+    const roleUser = currentUser.role || "Super Admin";
+
+    const nameEl = document.getElementById("user-display-name");
+    const roleEl = document.getElementById("user-display-role");
+    if (nameEl) nameEl.textContent = namaUser;
+    if (roleEl) roleEl.textContent = `Role: ${roleUser}`;
+
+    applyMenuPermissions();
+
+    document.getElementById("login-view").classList.add("d-none");
+    document.getElementById("app-view").classList.remove("d-none");
+    navigateTo(getFirstAllowedPage());
+  } catch (err) {
+    logout();
+  }
+}
+// ============================================================
+// GLOBAL AUTO CAPITALIZED CASE (TIDAK MENGUBAH PASSWORD/SECRET)
+// ============================================================
+(function initGlobalAutoCapitalize() {
+  // Daftar kata kunci ID/Name kolom yang TIDAK boleh diubah huruf besarnya
+  const EXCLUDE_KEYWORDS = [
+    "pass",
+    "pwd",
+    "secret",
+    "user",
+    "pppoe",
+    "login",
+    "email",
+    "url",
+    "link",
+    "http",
+    "koordinat",
+    "lat",
+    "lng",
+    "search",
+    "cari",
+    "filter",
+    "kode",
+    "token",
+    "ip",
+    "mac",
+    "sn",
+    "serial",
+    "opm"
+    
+  ];
+
+  function isExcludedField(el) {
+    if (!el) return true;
+    const tag = el.tagName.toLowerCase();
+    if (tag !== "input" && tag !== "textarea") return true;
+
+    // Hanya berlaku untuk input text & textarea
+    if (tag === "input") {
+      const type = (el.type || "text").toLowerCase();
+      if (type !== "text") return true;
+    }
+
+    // Abaikan jika readonly, disabled, atau punya atribut data-no-cap
+    if (el.readOnly || el.disabled || el.hasAttribute("data-no-cap")) return true;
+
+    // Cek ID, Name, dan Placeholder apakah termasuk kolom teknis/rahasia
+    const idName = `${el.id || ""} ${el.name || ""} ${el.className || ""}`.toLowerCase();
+    return EXCLUDE_KEYWORDS.some((kw) => idName.includes(kw));
+  }
+
+  function toCapitalizedCase(str) {
+    // Mengubah huruf pertama setiap kata menjadi kapital, mempertahankan spasi & tanda baca
+    return String(str).replace(/(^|[\s\-/(.])([a-z])/g, (match, sep, char) => {
+      return sep + char.toUpperCase();
+    });
+  }
+
+  // Jalankan saat mengetik (real-time) dengan menjaga posisi kursor tetap rapi
+  document.addEventListener("input", function (e) {
+    const el = e.target;
+    if (isExcludedField(el)) return;
+
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const oldVal = el.value;
+    const newVal = toCapitalizedCase(oldVal);
+
+    if (oldVal !== newVal) {
+      el.value = newVal;
+      // Kembalikan posisi kursor agar tidak melompat ke ujung kanan saat mengedit di tengah kata
+      if (typeof start === "number" && typeof end === "number") {
+        el.setSelectionRange(start, end);
+      }
+    }
+  });
+
+  // Pastikan juga rapi saat kolom ditinggalkan (blur) & rapikan spasi ganda
+  document.addEventListener("change", function (e) {
+    const el = e.target;
+    if (isExcludedField(el)) return;
+
+    const cleaned = toCapitalizedCase(el.value.replace(/\s{2,}/g, " ").trim());
+    if (el.value !== cleaned) {
+      el.value = cleaned;
+    }
+  });
+})();
+
+window.navigateTo = navigateTo;
+window.closeInlineForm = closeInlineForm;
+window.canAccessPage = canAccessPage;

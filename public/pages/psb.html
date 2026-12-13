@@ -1,0 +1,111 @@
+<!-- File: public/pages/psb.html -->
+<section id="page-psb" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Pemasangan Baru (PSB)</h4>
+            <p>Registrasi pemasangan baru (Pelanggan, Member VIP, Freedom) dan alokasi port ODP</p>
+        </div>
+        <div class="header-action-group">
+            <div class="dropdown">
+                <button class="btn btn-excel dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                    <span>Excel</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="javascript:void(0)" onclick="downloadPsbExcel('kosong')">
+                            <i class="bi bi-file-earmark-arrow-down text-primary me-2"></i>Unduh Template Kosong
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="javascript:void(0)" onclick="downloadPsbExcel('isi')">
+                            <i class="bi bi-cloud-download text-success me-2"></i>Unduh Template Isi (Backup)
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item py-2 fw-600 small" href="javascript:void(0)" onclick="openUploadPsbExcelModal()">
+                            <i class="bi bi-cloud-upload text-warning me-2"></i>Unggah Data Excel (.xlsx)
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <button type="button" class="btn btn-primary-solid" onclick="openPsbForm()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Input PSB Baru</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="psb-form-container"></div>
+
+    <div class="surface-card">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="fw-800 mb-0">Database Klien Terpasang</h6>
+                <span class="badge bg-primary-soft text-primary rounded-pill px-2.5 py-1 mono-num" id="info-jumlah-psb">0 klien</span>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel -->
+        <div class="tbl-toolbar">
+            <!-- Show Entri: di bawah saat mobile (order-2), di kiri saat desktop (order-lg-1) -->
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="psb-page-size" class="tbl-show-label">Show</label>
+                <select
+                    id="psb-page-size"
+                    class="form-select form-select-sm rounded-3 mono-num tbl-show-size"
+                    onchange="changePsbPageSize(this.value)"
+                >
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <!-- Filter: di atas saat mobile (order-1), di kanan saat desktop (order-lg-2) -->
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="search-psb"
+                    class="form-control form-control-sm rounded-3 px-3 full-mobile" style="width: 230px;"
+                    placeholder="Cari nama / PPPoE / ODP..." oninput="handlePsbFilterChange()">
+                <select id="filter-kriteria-psb" class="form-select form-select-sm rounded-3" style="width: 155px;" onchange="handlePsbFilterChange()">
+                    <option value="ALL">Semua Kriteria</option>
+                    <option value="Pelanggan">Pelanggan</option>
+                    <option value="Member VIP">Member VIP</option>
+                    <option value="Freedom">Freedom</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-subtle rounded-3" onclick="loadPsb()">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kode & Kriteria</th>
+                        <th>Pelanggan & Wilayah</th>
+                        <th>PPPoE Secret & Paket</th>
+                        <th>ODP & Port</th>
+                        <th>Tgl & Teknis</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="psb-tbody"></tbody>
+            </table>
+        </div>
+
+        <div
+            id="psb-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+        >
+            <small id="psb-page-info" class="text-muted-custom fw-600">
+                Menampilkan 0–0 dari 0 klien
+            </small>
+            <div id="psb-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+</section>

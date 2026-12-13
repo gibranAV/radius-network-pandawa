@@ -1,0 +1,158 @@
+// File: public/js/settings.js (PENGATURAN IDENTITAS ISP & BRANDING)
+let _brandingCache = null;
+let _logoDraft = "";
+
+function brandingDefault() {
+  return {
+    nama_isp: "Pandawa Network Solution",
+    nama_singkat: "PANDAWA",
+    subjudul: "NETWORK NOC",
+    kode_isp: "PANDAWA",
+    no_wa_cs: "",
+    alamat: "",
+    logo_url: "",
+    slogan_login: "Radius, Billing & MikroTik NOC Portal",
+  };
+}
+
+function brandingAktif() {
+  if (typeof window.APP_BRANDING !== "undefined" && window.APP_BRANDING) return window.APP_BRANDING;
+  return _brandingCache || brandingDefault();
+}
+
+function renderPratinjauPengaturan() {
+  const namaIsp = document.getElementById("set-nama-isp")?.value.trim() || "Nama ISP";
+  const namaSingkat = document.getElementById("set-nama-singkat")?.value.trim() || namaIsp.split(/\s+/)[0].toUpperCase();
+  const subjudul = document.getElementById("set-subjudul")?.value.trim() || "NETWORK NOC";
+  const slogan = document.getElementById("set-slogan")?.value.trim() || "Radius, Billing & MikroTik NOC Portal";
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setText("set-preview-singkat", namaSingkat);
+  setText("set-preview-subjudul", subjudul);
+  setText("set-preview-nama", namaIsp);
+  setText("set-preview-slogan", slogan);
+
+  const punyaLogo = Boolean(_logoDraft);
+  ["set-logo-preview", "set-logo-login"].forEach((id) => {
+    const img = document.getElementById(id);
+    if (!img) return;
+    if (punyaLogo) {
+      img.src = _logoDraft;
+      img.classList.remove("d-none");
+    } else {
+      img.removeAttribute("src");
+      img.classList.add("d-none");
+    }
+  });
+  ["set-logo-placeholder-icon", "set-logo-login-icon"].forEach((id) => {
+    const ic = document.getElementById(id);
+    if (ic) ic.classList.toggle("d-none", punyaLogo);
+  });
+}
+
+function isiFormPengaturan(data) {
+  const d = data || brandingDefault();
+  const val = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v || "";
+  };
+  val("set-nama-isp", d.nama_isp);
+  val("set-nama-singkat", d.nama_singkat);
+  val("set-subjudul", d.subjudul);
+  val("set-kode-isp", d.kode_isp);
+  val("set-no-wa", d.no_wa_cs);
+  val("set-alamat", d.alamat);
+  val("set-slogan", d.slogan_login);
+  _logoDraft = d.logo_url || "";
+  renderPratinjauPengaturan();
+}
+
+async function muatPengaturanTenant() {
+  try {
+    const res = await apiFetch("/api/settings/tenant");
+    _brandingCache = res.data || brandingDefault();
+    isiFormPengaturan(_brandingCache);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function bacaFileLogo(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve("");
+    if (!/^image\//i.test(file.type)) return reject(new Error("File harus berupa gambar."));
+    if (file.size > 400 * 1024) return reject(new Error("Ukuran logo melebihi 400 KB."));
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Gagal membaca file logo."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function hapusLogoPengaturan() {
+  _logoDraft = "";
+  const input = document.getElementById("set-logo-file");
+  if (input) input.value = "";
+  renderPratinjauPengaturan();
+}
+
+async function simpanPengaturanTenant() {
+  const namaIsp = document.getElementById("set-nama-isp")?.value.trim() || "";
+  if (!namaIsp) return showToast("Nama ISP wajib diisi.", "warning");
+
+  const payload = {
+    nama_isp: namaIsp,
+    nama_singkat: document.getElementById("set-nama-singkat")?.value.trim() || "",
+    subjudul: document.getElementById("set-subjudul")?.value.trim() || "",
+    kode_isp: document.getElementById("set-kode-isp")?.value.trim() || "",
+    no_wa_cs: document.getElementById("set-no-wa")?.value.trim() || "",
+    alamat: document.getElementById("set-alamat")?.value.trim() || "",
+    slogan_login: document.getElementById("set-slogan")?.value.trim() || "",
+    logo_url: _logoDraft || "",
+  };
+
+  try {
+    const res = await apiFetch("/api/settings/tenant", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    _brandingCache = res.data;
+    window.APP_BRANDING = res.data;
+    if (typeof terapkanBranding === "function") terapkanBranding(res.data);
+    showToast("Identitas ISP berhasil disimpan.");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function initSettingsPage() {
+  const fileInput = document.getElementById("set-logo-file");
+  if (fileInput) {
+    fileInput.addEventListener("change", async (e) => {
+      try {
+        _logoDraft = await bacaFileLogo(e.target.files && e.target.files[0]);
+        renderPratinjauPengaturan();
+      } catch (err) {
+        e.target.value = "";
+        showToast(err.message, "error");
+      }
+    });
+  }
+
+  ["set-nama-isp", "set-nama-singkat", "set-subjudul", "set-slogan"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", renderPratinjauPengaturan);
+  });
+
+  if (_brandingCache) isiFormPengaturan(_brandingCache);
+  else muatPengaturanTenant();
+}
+
+window.muatPengaturanTenant = muatPengaturanTenant;
+window.simpanPengaturanTenant = simpanPengaturanTenant;
+window.hapusLogoPengaturan = hapusLogoPengaturan;
+window.initSettingsPage = initSettingsPage;
+window.brandingAktif = brandingAktif;

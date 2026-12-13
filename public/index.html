@@ -1,0 +1,428 @@
+<!-- File: public/index.html (CORE SHELL - JANTUNG APLIKASI) -->
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Pandawa Network — Executive ISP & Radius Suite</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+</head>
+
+<body>
+
+    <!-- ================= 1. LOGIN VIEW ================= -->
+    <div id="login-view" class="login-wrapper">
+        <div class="login-backdrop-glow"></div>
+        <div class="login-card">
+            <div class="text-center mb-4">
+                <div class="brand-emblem mx-auto mb-3">
+                    <img id="brand-logo-login" src="" alt="Logo ISP" class="d-none"
+                        style="width:100%;height:100%;object-fit:contain;">
+                    <svg id="brand-logo-login-icon" width="28" height="28" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2L3 7V17L12 22L21 17V7L12 2Z" stroke="currentColor" stroke-width="2"
+                            stroke-linejoin="round" />
+                        <circle cx="12" cy="12" r="3" fill="currentColor" />
+                        <path d="M12 2V9M21 7L14.5 10.5M3 7L9.5 10.5" stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" />
+                    </svg>
+                </div>
+                <h4 class="fw-800 mb-1 tracking-tight" id="login-brand-nama">Pandawa Network</h4>
+                <p class="text-muted-custom small mb-0" id="login-brand-slogan">Radius, Billing & MikroTik NOC Portal</p>
+            </div>
+
+            <form id="login-form">
+                <div class="mb-3">
+                    <label class="form-label small fw-600">Username / Email</label>
+                    <div class="input-group input-group-modern">
+                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                        <input type="text" id="login-username" class="form-control" placeholder="admin" required />
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label small fw-600">Password</label>
+                    <div class="input-group input-group-modern">
+                        <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
+                        <input type="password" id="login-password" class="form-control" placeholder="••••••••"
+                            required />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary-gradient w-100 py-2.5 fw-700" id="btn-login">
+                    <span>Masuk ke Sistem</span> <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 2. MAIN APP SHELL ================= -->
+    <div id="app-view" class="app-shell d-none">
+
+        <!-- BACKDROP OVERLAY MOBILE -->
+        <div id="sidebar-backdrop" class="sidebar-backdrop d-lg-none"></div>
+
+        <!-- SIDEBAR NAVIGATION (ACCORDION UL/LI) -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <div class="d-flex align-items-center gap-2 overflow-hidden">
+                    <div class="brand-emblem sm">
+                        <img id="brand-logo-sidebar" src="" alt="Logo ISP" class="d-none"
+                            style="width:100%;height:100%;object-fit:contain;">
+                        <svg id="brand-logo-sidebar-icon" width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <path d="M12 2L3 7V17L12 22L21 17V7L12 2Z" stroke="currentColor" stroke-width="2.2"
+                                stroke-linejoin="round" />
+                            <circle cx="12" cy="12" r="3" fill="currentColor" />
+                        </svg>
+                    </div>
+                    <div class="brand-text">
+                        <div class="brand-title">PANDAWA</div>
+                        <div class="brand-sub">NETWORK NOC</div>
+                    </div>
+                </div>
+                <button class="btn btn-icon-ghost d-lg-none" id="btn-close-sidebar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="sidebar-scroll">
+                <ul class="nav-tree">
+                    <!-- GRUP 1: RINGKASAN -->
+                    <li class="nav-group">
+                        <div class="nav-group-toggle" role="button" tabindex="0">
+                            <span class="nav-group-title">RINGKASAN</span>
+                            <i class="bi bi-chevron-down nav-group-chevron"></i>
+                        </div>
+                        <ul class="nav-sublist">
+                            <li>
+                                <a href="#" class="nav-link-item active" data-page="dashboard"
+                                    title="Dashboard & Live Router">
+                                    <i class="bi bi-grid-1x2-fill"></i>
+                                    <span class="brand-text">Dashboard & NOC</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- GRUP 2: OPERASIONAL & KLIEN -->
+                    <li class="nav-group">
+                        <div class="nav-group-toggle" role="button" tabindex="0">
+                            <span class="nav-group-title">OPERASIONAL & KLIEN</span>
+                            <i class="bi bi-chevron-down nav-group-chevron"></i>
+                        </div>
+                        <ul class="nav-sublist">
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="tiket" title="Tiket PSB & Gangguan">
+                                    <i class="bi bi-ticket-perforated-fill"></i>
+                                    <span class="brand-text">Tiket PSB & Gangguan</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="psb" title="Pemasangan Baru (PSB)">
+                                    <i class="bi bi-person-plus-fill"></i>
+                                    <span class="brand-text">Pemasangan Baru (PSB)</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="pelanggan" title="Database Pelanggan">
+                                    <i class="bi bi-people-fill"></i>
+                                    <span class="brand-text">Database Pelanggan</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="billing" title="Billing & Isolir">
+                                    <i class="bi bi-receipt-cutoff"></i>
+                                    <span class="brand-text">Billing & Isolir</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="broadcast" title="Broadcast & WA Gateway">
+                                    <i class="bi bi-megaphone-fill"></i>
+                                    <span class="brand-text">Broadcast & WA</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="paket" title="Paket Layanan">
+                                    <i class="bi bi-speedometer2"></i>
+                                    <span class="brand-text">Paket Layanan</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="hotspot" title="Hotspot & Voucher">
+                                    <i class="bi bi-wifi"></i>
+                                    <span class="brand-text">Hotspot & Voucher</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- GRUP 3: INFRASTRUKTUR -->
+                    <li class="nav-group">
+                        <div class="nav-group-toggle" role="button" tabindex="0">
+                            <span class="nav-group-title">INFRASTRUKTUR</span>
+                            <i class="bi bi-chevron-down nav-group-chevron"></i>
+                        </div>
+                        <ul class="nav-sublist">
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="routers" title="NAS Router MikroTik">
+                                    <i class="bi bi-router-fill"></i>
+                                    <span class="brand-text">NAS Router MikroTik</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="olt" title="Manajemen Multi-OLT & Optik">
+                                    <i class="bi bi-hdd-rack-fill"></i>
+                                    <span class="brand-text">Manajemen Multi-OLT</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="infrastruktur"
+                                    title="Infrastruktur ODP & OLT">
+                                    <i class="bi bi-diagram-3-fill"></i>
+                                    <span class="brand-text">Infrastruktur ODP</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="mapping" title="Mapping Topologi & Jalur">
+                                    <i class="bi bi-map-fill"></i>
+                                    <span class="brand-text">Mapping Topologi</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- GRUP 4: KEUANGAN & SISTEM -->
+                    <li class="nav-group">
+                        <div class="nav-group-toggle" role="button" tabindex="0">
+                            <span class="nav-group-title">KEUANGAN & SISTEM</span>
+                            <i class="bi bi-chevron-down nav-group-chevron"></i>
+                        </div>
+                        <ul class="nav-sublist">
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="keuangan" title="Cashflow & Piutang">
+                                    <i class="bi bi-wallet2"></i>
+                                    <span class="brand-text">Keuangan & Cashflow</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="users" title="Manajemen Admin & Teknisi">
+                                    <i class="bi bi-shield-check"></i>
+                                    <span class="brand-text">Akses Pengguna</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="nav-link-item" data-page="settings" title="Identitas ISP & Branding">
+                                    <i class="bi bi-gear-fill"></i>
+                                    <span class="brand-text">Pengaturan</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-user-box">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="sidebar-user-icon">
+                            <i class="bi bi-person-fill"></i>
+                        </span>
+                        <span class="sidebar-user-name brand-text" id="user-display-name">AMRULLAH</span>
+                    </div>
+                    <div class="sidebar-user-role brand-text" id="user-display-role">Role: Super Admin</div>
+                </div>
+
+                <button type="button" class="btn btn-sidebar-logout w-100" id="btn-logout" title="Keluar (Logout)">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span class="brand-text">Keluar (Logout)</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <div class="main-wrapper">
+
+            <!-- TOP NAVBAR -->
+            <header class="topbar">
+                <div class="d-flex align-items-center gap-2 overflow-hidden">
+                    <button class="btn btn-icon-surface flex-shrink-0" id="btn-toggle-sidebar" title="Toggle Menu">
+                        <i class="bi bi-list fs-5"></i>
+                    </button>
+                    <h5 class="mb-0 fw-700 page-title" id="topbar-title">Dashboard & NOC</h5>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <div class="d-none d-xl-flex align-items-center gap-2 clock-chip">
+                        <i class="bi bi-clock text-primary"></i>
+                        <span id="live-clock" class="mono-num small fw-600">--:--:-- WIB</span>
+                    </div>
+
+                    <button class="btn btn-icon-surface d-none d-sm-inline-flex" id="btn-fullscreen"
+                        title="Layar Penuh">
+                        <i class="bi bi-arrows-fullscreen"></i>
+                    </button>
+
+                    <button class="btn btn-icon-surface" id="btn-theme-toggle" title="Ganti Tema Terang/Gelap">
+                        <i class="bi bi-sun-fill" id="theme-icon"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- DYNAMIC PAGE CONTAINER (Diisi otomatis dari /pages/*.html) -->
+            <main class="content-area" id="page-container"></main>
+        </div>
+    </div>
+
+    <!-- ================= 3. UNIVERSAL MODAL ================= -->
+    <div class="modal fade" id="universalModal" tabindex="-1">
+        <div id="universalModalDialog" class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content modal-modern">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title fw-700" id="universalModalTitle">Informasi</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body pt-3" id="universalModalBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
+
+    <!-- External Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/id.js"></script>
+
+    <!-- Global Modern Datepicker Auto-Initializer (Format Tampilan dd/mm/yyyy) -->
+    <script>
+        (function () {
+            function initModernDateInput(el) {
+                if (!el || el.dataset.fpApplied === "1" || typeof window.flatpickr !== "function") return;
+                el.dataset.fpApplied = "1";
+
+                const isReadonly = el.hasAttribute("readonly") || el.disabled;
+                const isRequired = el.hasAttribute("required");
+                const initialVal = el.value || "";
+                el.dataset.fpLastVal = initialVal;
+
+                const fp = window.flatpickr(el, {
+                    locale: (window.flatpickr.l10ns && window.flatpickr.l10ns.id) || "default",
+                    dateFormat: "Y-m-d",
+                    altInput: true,
+                    altFormat: "d/m/Y",
+                    altInputClass: (el.className || "form-control") + " fp-alt-display",
+                    allowInput: false,
+                    clickOpens: !isReadonly,
+                    disableMobile: true,
+                    monthSelectorType: "dropdown",
+                    prevArrow: '<i class="bi bi-chevron-left"></i>',
+                    nextArrow: '<i class="bi bi-chevron-right"></i>',
+                    onReady: function (selectedDates, dateStr, instance) {
+                        if (isReadonly) {
+                            if (instance.altInput) instance.altInput.setAttribute("readonly", "readonly");
+                            return;
+                        }
+                        const footer = document.createElement("div");
+                        footer.className = "fp-modern-footer";
+
+                        const btnToday = document.createElement("button");
+                        btnToday.type = "button";
+                        btnToday.className = "fp-btn-today";
+                        btnToday.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Hari Ini';
+                        btnToday.onclick = function () {
+                            instance.setDate(new Date(), true);
+                            instance.close();
+                        };
+                        footer.appendChild(btnToday);
+
+                        if (!isRequired) {
+                            const btnClear = document.createElement("button");
+                            btnClear.type = "button";
+                            btnClear.className = "fp-btn-clear";
+                            btnClear.textContent = "Hapus";
+                            btnClear.onclick = function () {
+                                instance.clear();
+                                instance.close();
+                            };
+                            footer.appendChild(btnClear);
+                        }
+
+                        instance.calendarContainer.appendChild(footer);
+                    },
+                    onChange: function (selectedDates, dateStr) {
+                        el.dataset.fpLastVal = dateStr || "";
+                    },
+                });
+
+                const protoDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+                if (protoDesc && protoDesc.set) {
+                    Object.defineProperty(el, "value", {
+                        get: function () {
+                            return protoDesc.get.call(this);
+                        },
+                        set: function (val) {
+                            const strVal = val == null ? "" : String(val);
+                            protoDesc.set.call(this, strVal);
+                            if (fp && strVal !== el.dataset.fpLastVal) {
+                                el.dataset.fpLastVal = strVal;
+                                fp.setDate(strVal || null, false);
+                            }
+                        },
+                    });
+                }
+            }
+
+            function scanDateInputs(root) {
+                if (!root || !root.querySelectorAll) return;
+                if (root.matches && root.matches('input[type="date"]')) {
+                    initModernDateInput(root);
+                }
+                root.querySelectorAll('input[type="date"]').forEach(initModernDateInput);
+            }
+
+            document.addEventListener("DOMContentLoaded", function () {
+                scanDateInputs(document.body);
+                const observer = new MutationObserver(function (mutations) {
+                    for (const m of mutations) {
+                        for (const node of m.addedNodes) {
+                            if (node.nodeType === 1) scanDateInputs(node);
+                        }
+                    }
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            });
+        })();
+    </script>
+
+    <!-- Modular App Scripts -->
+    <script src="/js/core.js"></script>
+    <script src="/js/broadcast.js"></script>
+    <script src="/js/dashboard.js"></script>
+    <script src="/js/psb.js"></script>
+    <script src="/js/tiket.js"></script>
+    <script src="/js/pelanggan.js"></script>
+    <script src="/js/infrastruktur.js"></script>
+    <script src="/js/mapping.js"></script>
+    <script src="/js/routers.js"></script>
+    <script src="/js/paket.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="/js/billing.js"></script>
+    <script src="/js/keuangan.js"></script>
+    <script src="/js/users.js"></script>
+    <script src="/js/settings.js"></script>
+    <script src="/js/olt.js"></script>
+    <script src="/js/hotspot.js"></script>
+</body>
+
+</html>

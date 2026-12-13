@@ -1,0 +1,477 @@
+<!-- File: public/pages/hotspot.html -->
+<section id="page-hotspot" class="page-section">
+    <!-- HEADER BAR -->
+    <div class="page-header-bar">
+        <div>
+            <h4>Hotspot & Manajemen Voucher</h4>
+            <p>Generator voucher countdown, kas terpisah, tema portal login & konfigurasi RADIUS</p>
+        </div>
+
+        <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="cetakVoucherTerfilter()">
+                <i class="bi bi-printer"></i>
+                <span>Cetak Voucher</span>
+            </button>
+
+            <button type="button" class="btn btn-subtle" onclick="refreshSemuaHotspot()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh</span>
+            </button>
+
+            <button type="button" class="btn btn-primary-solid" id="btn-primary-hs-add"
+                onclick="handlePrimaryHsAction()">
+                <i class="bi bi-plus-lg"></i>
+                <span id="btn-primary-hs-label">Generate Voucher</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 METRIC TILES RINGKASAN HOTSPOT -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-primary-soft text-primary">
+                    <i class="bi bi-ticket-perforated-fill"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Stok Voucher Ready</div>
+                    <div class="metric-value mono-num text-link-blue fs-5 mt-1" id="stat-hs-ready">0 lbr</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-emerald-soft text-emerald">
+                    <i class="bi bi-wifi"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Sedang Aktif / Online</div>
+                    <div class="metric-value mono-num text-emerald fs-5 mt-1" id="stat-hs-aktif">0 user</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-rose-soft text-rose">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Voucher Expired / Hangus</div>
+                    <div class="metric-value mono-num text-rose fs-5 mt-1" id="stat-hs-expired">0 lbr</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="metric-tile h-100">
+                <div class="metric-icon bg-indigo-soft text-indigo">
+                    <i class="bi bi-cash-coin"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="metric-label">Saldo Kas Hotspot</div>
+                    <div class="metric-value mono-num text-indigo fs-5 mt-1" id="stat-hs-saldo">Rp 0</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTAINER FORM INLINE -->
+    <div id="hotspot-form-container"></div>
+
+    <!-- NAVIGASI 4 SUB-TAB HOTSPOT -->
+    <div class="keu-subtab-bar mb-3">
+        <button type="button" class="keu-subtab-btn active" id="hs-tab-voucher" onclick="pindahTabHotspot('voucher')">
+            <i class="bi bi-ticket-detailed-fill"></i>
+            <span>Voucher & Paket</span>
+        </button>
+        <button type="button" class="keu-subtab-btn" id="hs-tab-keuangan" onclick="pindahTabHotspot('keuangan')">
+            <i class="bi bi-wallet2"></i>
+            <span>Keuangan Hotspot</span>
+        </button>
+        <button type="button" class="keu-subtab-btn" id="hs-tab-tema" onclick="pindahTabHotspot('tema')">
+            <i class="bi bi-palette-fill"></i>
+            <span>Tema Login & Voucher</span>
+        </button>
+        <button type="button" class="keu-subtab-btn" id="hs-tab-radius" onclick="pindahTabHotspot('radius')">
+            <i class="bi bi-hdd-network-fill"></i>
+            <span>RADIUS & Keamanan</span>
+        </button>
+    </div>
+
+    <!-- ================= PANEL 1: VOUCHER & PROFIL PAKET ================= -->
+    <div id="panel-hs-voucher">
+        <!-- Strip Daftar Profil Paket Voucher -->
+        <div class="surface-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-800 mb-0 d-inline">Daftar Profil Paket Voucher</h6>
+                    <span class="badge bg-indigo-soft text-indigo ms-2 mono-num" id="info-jumlah-profil">0 paket</span>
+                </div>
+                <button type="button" class="btn btn-subtle btn-sm fw-600" onclick="openHsProfileForm()">
+                    <i class="bi bi-plus-circle me-1"></i>Tambah Paket Voucher
+                </button>
+            </div>
+            <div class="row g-2" id="hs-profile-cards">
+                <div class="col-12 text-center py-3 text-muted-custom small">Memuat profil paket...</div>
+            </div>
+        </div>
+
+        <!-- Tabel Daftar Kode Voucher -->
+        <div class="surface-card">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <h6 class="fw-800 mb-0">Data Kode Voucher</h6>
+                <span class="badge bg-primary-soft text-link-blue mono-num" id="info-jumlah-voucher">0 voucher</span>
+            </div>
+
+            <!-- Bar Show Entri & Filter tepat di atas tabel Voucher -->
+            <div class="tbl-toolbar">
+                <!-- Show Entri: di bawah saat mobile (order-2), di kiri saat desktop (order-lg-1) -->
+                <div class="tbl-show order-2 order-lg-1">
+                    <label for="hs-v-page-size" class="tbl-show-label">Show</label>
+                    <select id="hs-v-page-size" class="form-select form-select-sm rounded-3 mono-num tbl-show-size"
+                        onchange="changeHsVoucherPageSize(this.value)">
+                        <option value="10">10</option>
+                        <option value="25" selected>25</option>
+                        <option value="50">50</option>
+                    </select>
+                    <span class="tbl-show-label">entri</span>
+                </div>
+
+                <!-- Filter & Hapus Batch: di atas saat mobile (order-1), di kanan saat desktop (order-lg-2) -->
+                <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                    <input type="text" id="hs-v-search" class="form-control form-control-sm rounded-3 px-3 full-mobile"
+                        style="width: 210px;" placeholder="Cari kode, batch, mitra..."
+                        oninput="handleHsVoucherFilter()" />
+
+                    <select id="hs-v-filter-batch" class="form-select form-select-sm rounded-3 mono-num"
+                        style="width: 185px;" onchange="handleHsVoucherFilter()">
+                        <option value="ALL">Semua Batch Cetak</option>
+                    </select>
+
+                    <select id="hs-v-filter-status" class="form-select form-select-sm rounded-3"
+                        style="width: 150px;" onchange="handleHsVoucherFilter()">
+                        <option value="ALL">Semua Status</option>
+                        <option value="READY">Ready (Belum Dipakai)</option>
+                        <option value="AKTIF">Aktif (Countdown)</option>
+                        <option value="EXPIRED">Expired / Hangus</option>
+                    </select>
+
+                    <button type="button" class="btn btn-act-del btn-sm d-none full-mobile" id="btn-hapus-batch-aktif"
+                        onclick="hapusBatchTerpilih()">
+                        <i class="bi bi-trash3 me-1"></i>Hapus Batch Ini
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-modern align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Kode Voucher</th>
+                            <th>Paket & Kecepatan</th>
+                            <th>Mitra / Agen</th>
+                            <th>Status & Masa Berlaku</th>
+                            <th class="text-end">Harga Bersih</th>
+                            <th class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hs-voucher-tbody">
+                        <tr class="empty-row">
+                            <td colspan="6" class="text-center py-4 text-muted-custom">Memuat data voucher...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="hs-v-pagination-bar"
+                class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
+                <small id="hs-v-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 voucher</small>
+                <div id="hs-v-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 2: KEUANGAN KHUSUS HOTSPOT ================= -->
+    <div id="panel-hs-keuangan" class="surface-card d-none">
+        <div class="mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h6 class="fw-800 mb-0">Buku Kas Khusus Hotspot</h6>
+                <span class="badge bg-emerald-soft text-emerald mono-num" id="info-jumlah-hscf">0 transaksi</span>
+            </div>
+            <div class="small text-muted-custom mt-1">
+                Pemasukan: <strong class="text-emerald mono-num" id="hscf-sub-masuk">Rp 0</strong> &bull;
+                Pengeluaran: <strong class="text-rose mono-num" id="hscf-sub-keluar">Rp 0</strong> &bull;
+                Saldo Bersih: <strong class="text-link-blue mono-num" id="hscf-sub-saldo">Rp 0</strong>
+            </div>
+        </div>
+
+        <!-- Bar Show Entri & Filter tepat di atas tabel Kas Hotspot -->
+        <div class="tbl-toolbar">
+            <!-- Show Entri: di bawah saat mobile (order-2), di kiri saat desktop (order-lg-1) -->
+            <div class="tbl-show order-2 order-lg-1">
+                <label for="hscf-page-size" class="tbl-show-label">Show</label>
+                <select id="hscf-page-size" class="form-select form-select-sm rounded-3 mono-num tbl-show-size"
+                    onchange="changeHsCfPageSize(this.value)">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                </select>
+                <span class="tbl-show-label">entri</span>
+            </div>
+
+            <!-- Filter: di atas saat mobile (order-1), di kanan saat desktop (order-lg-2) -->
+            <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+                <input type="text" id="hscf-search" class="form-control form-control-sm rounded-3 px-3 full-mobile"
+                    style="width: 210px;" placeholder="Cari mitra, batch, uraian..." oninput="handleHsCfFilter()" />
+
+                <input type="month" id="hscf-filter-bulan" class="form-control form-control-sm rounded-3 mono-num"
+                    style="width: 155px;" onchange="loadHsCashflow()" />
+
+                <select id="hscf-filter-jenis" class="form-select form-select-sm rounded-3"
+                    style="width: 155px;" onchange="handleHsCfFilter()">
+                    <option value="ALL">Semua Arus Kas</option>
+                    <option value="MASUK">Setoran / Masuk (+)</option>
+                    <option value="KELUAR">Pengeluaran (-)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Tanggal & Kode</th>
+                        <th>Arus & Kategori</th>
+                        <th>Mitra / Uraian</th>
+                        <th>Metode & PIC</th>
+                        <th class="text-end">Nominal</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="hscf-tbody">
+                    <tr class="empty-row">
+                        <td colspan="6" class="text-center py-4 text-muted-custom">Memuat kas Hotspot...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="hscf-pagination-bar"
+            class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
+            <small id="hscf-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 transaksi</small>
+            <div id="hscf-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 3: TEMPLATE & CUSTOM TEMA PORTAL LOGIN ================= -->
+    <div id="panel-hs-tema" class="d-none">
+        <div class="row g-3">
+            <!-- Kiri: Pengaturan Desain & Template -->
+            <div class="col-12 col-lg-7">
+                <div class="surface-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h6 class="fw-800 mb-0">Pembuat Tema Login Hotspot (MikroTik)</h6>
+                            <small class="text-muted-custom">Kustomisasi tampilan dan unduh paket file login siap upload
+                                ke folder <code>/hotspot</code></small>
+                        </div>
+                    </div>
+
+                    <form id="form-hs-tema" class="psb-unified-form">
+                        <div class="row g-3 mb-3">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-600">Pilih Template Dasar</label>
+                                <select id="tema-preset" class="form-select" onchange="updateTemaPreview()">
+                                    <option value="dark-neon">1. Dark Cyber Neon (Modern Gelap)</option>
+                                    <option value="clean-light">2. Clean Corporate Light (Terang Bersih)</option>
+                                    <option value="emerald-warung">3. Emerald Nusantara (Ramah Mobile)</option>
+                                </select>
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-600">Warna Aksen Utama</label>
+                                <div class="d-flex gap-2">
+                                    <input type="color" id="tema-color" class="form-control form-control-color"
+                                        value="#2563eb" oninput="updateTemaPreview()" style="width: 54px;">
+                                    <input type="text" id="tema-color-hex" class="form-control mono-num" value="#2563eb"
+                                        oninput="document.getElementById('tema-color').value=this.value; updateTemaPreview();">
+                                </div>
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-600">Nama Brand / WiFi Hotspot</label>
+                                <input type="text" id="tema-brand" class="form-control" value="PANDAWA HOTSPOT"
+                                    oninput="updateTemaPreview()">
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small fw-600">Nomor WhatsApp Admin / Bantuan</label>
+                                <input type="text" id="tema-wa" class="form-control mono-num" value="6281234567890"
+                                    oninput="updateTemaPreview()">
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-600">Slogan / Sub-Judul</label>
+                                <input type="text" id="tema-tagline" class="form-control"
+                                    value="Internet Cepat & Stabil Tanpa Kuota" oninput="updateTemaPreview()">
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label small fw-600">Teks Berjalan / Pengumuman di Halaman
+                                    Login</label>
+                                <textarea id="tema-running" class="form-control" rows="2"
+                                    oninput="updateTemaPreview()">Selamat datang di Pandawa Hotspot! Masukkan kode voucher Anda untuk mulai terhubung.</textarea>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 pt-2 border-top-subtle">
+                            <button type="button" class="btn btn-primary-solid" onclick="simpanPengaturanHotspot()">
+                                <i class="bi bi-floppy-fill"></i>
+                                <span>Simpan Pengaturan Tema</span>
+                            </button>
+                            <button type="button" class="btn btn-subtle" onclick="downloadTemplateHotspotHTML()">
+                                <i class="bi bi-download"></i>
+                                <span>Download login.html Siap Pakai</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Kanan: Live Preview Layar HP -->
+            <div class="col-12 col-lg-5">
+                <div class="surface-card h-100 d-flex flex-column align-items-center justify-content-center">
+                    <div class="small fw-700 text-muted-custom mb-2">
+                        <i class="bi bi-phone me-1"></i>Live Preview Tampilan di HP Pelanggan
+                    </div>
+                    <div
+                        style="width: 315px; height: 610px; border: 8px solid #1e293b; border-radius: 26px; overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.18); background: #0f172a;">
+                        <iframe id="tema-preview-frame" scrolling="no"
+                            style="width: 100%; height: 100%; border: 0; overflow: hidden;"
+                            title="Preview Login Hotspot"></iframe>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- KARTU BAWAH: 10 PILIHAN TEMA KARTU VOUCHER CETAK -->
+        <div class="surface-card mt-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-800 mb-0">Pilihan 10 Tema Desain Kartu Voucher (Siap Print)</h6>
+                    <small class="text-muted-custom">Pilih desain kartu voucher fisik yang akan digunakan saat menekan
+                        tombol <strong>Cetak Voucher</strong></small>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-subtle btn-sm fw-600" onclick="testPrintVoucherPreview()">
+                        <i class="bi bi-eye me-1"></i>Test Print Contoh
+                    </button>
+                    <button type="button" class="btn btn-primary-solid btn-sm" onclick="simpanTemaVoucherPilihan()">
+                        <i class="bi bi-check2-circle me-1"></i>Gunakan Tema Terpilih
+                    </button>
+                </div>
+            </div>
+
+            <div class="row g-3 align-items-center">
+                <div class="col-12 col-lg-8">
+                    <div class="row g-2" id="voucher-theme-grid">
+                        <!-- Diisi otomatis 10 pilihan tema oleh hotspot.js -->
+                    </div>
+                </div>
+
+                <!-- Live Preview Kartu Voucher Terpilih -->
+                <div class="col-12 col-lg-4">
+                    <div class="p-3 rounded-3 border bg-subtle text-center">
+                        <div class="small fw-700 text-muted-custom mb-2">
+                            <i class="bi bi-printer me-1"></i>Preview Ukuran Kartu Potong
+                        </div>
+                        <div id="voucher-card-live-preview" class="mx-auto" style="max-width: 240px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ================= PANEL 4: KONFIGURASI RADIUS & ANTI-TETHERING ================= -->
+    <div id="panel-hs-radius" class="surface-card d-none">
+        <div class="mb-3">
+            <h6 class="fw-800 mb-1">Pengaturan Autentikasi RADIUS & Keamanan Hotspot</h6>
+            <p class="small text-muted-custom mb-0">
+                Gunakan <strong>Mode RouterOS API</strong> untuk mengelola voucher langsung di router, atau beralih ke
+                <strong>Server RADIUS</strong> jika skala voucher sudah puluhan ribu.
+            </p>
+        </div>
+
+        <form id="form-hs-radius" class="psb-unified-form">
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-600">Mode Autentikasi Hotspot</label>
+                    <select id="rad-auth-mode" class="form-select" onchange="toggleRadiusFields()">
+                        <option value="API">RouterOS API Langsung (Disarankan)</option>
+                        <option value="RADIUS">External RADIUS Server (FreeRADIUS)</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-600">Interface / Bridge Hotspot</label>
+                    <input type="text" id="rad-hs-iface" class="form-control mono-num" placeholder="bridge-hotspot"
+                        value="bridge-hotspot">
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-600">DNS Name Halaman Login</label>
+                    <input type="text" id="rad-hs-dns" class="form-control mono-num" placeholder="pandawa.net"
+                        value="pandawa.net">
+                </div>
+
+                <!-- Kolom RADIUS (aktif jika memilih External RADIUS) -->
+                <div class="col-12 col-md-4 rad-only-field">
+                    <label class="form-label small fw-600">IP Server RADIUS</label>
+                    <input type="text" id="rad-server-ip" class="form-control mono-num"
+                        placeholder="103.xxx.xxx.xxx / 192.168.x.x">
+                </div>
+
+                <div class="col-12 col-md-4 rad-only-field">
+                    <label class="form-label small fw-600">RADIUS Shared Secret</label>
+                    <input type="password" id="rad-secret" class="form-control mono-num"
+                        placeholder="RahasiaKomunikasiRadius">
+                </div>
+
+                <div class="col-6 col-md-2 rad-only-field">
+                    <label class="form-label small fw-600">Auth Port</label>
+                    <input type="number" id="rad-auth-port" class="form-control mono-num" value="1812">
+                </div>
+
+                <div class="col-6 col-md-2 rad-only-field">
+                    <label class="form-label small fw-600">Acct Port</label>
+                    <input type="number" id="rad-acct-port" class="form-control mono-num" value="1813">
+                </div>
+
+                <div class="col-12">
+                    <div class="p-3 rounded-3 border bg-subtle d-flex align-items-start gap-2">
+                        <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" id="rad-anti-tethering"
+                            checked>
+                        <div>
+                            <label class="form-check-label fw-700 small mb-0" for="rad-anti-tethering"
+                                style="cursor:pointer;">
+                                Aktifkan Proteksi Anti-Tethering Otomatis (Firewall Mangle Change TTL = 1)
+                            </label>
+                            <div class="small text-muted-custom">
+                                Mencegah pembeli voucher membagikan ulang koneksi WiFi/Hotspot Seluler ke HP lain.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 pt-2 border-top-subtle">
+                <button type="button" class="btn btn-primary-solid" onclick="simpanPengaturanHotspot()">
+                    <i class="bi bi-floppy-fill"></i>
+                    <span>Simpan & Terapkan ke MikroTik</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</section>

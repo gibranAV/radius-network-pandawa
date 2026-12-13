@@ -1,0 +1,325 @@
+<!-- File: public/pages/broadcast.html -->
+<section id="page-broadcast" class="page-section">
+  <!-- HEADER -->
+  <div class="page-header-bar">
+    <div>
+      <h4>Broadcasting & WA Gateway</h4>
+      <p>Pandawa Network Solution — Bank Template Pesan, Kirim Massal Anti-Spam & Pengaturan Gateway</p>
+    </div>
+    <div class="header-action-group">
+      <button type="button" class="btn btn-excel" onclick="muatUlangTemplatePandawa()">
+        <i class="bi bi-magic"></i>
+        <span>Muat 8 Template Resmi</span>
+      </button>
+      <button type="button" class="btn btn-subtle" onclick="refreshBroadcastAll()">
+        <i class="bi bi-arrow-clockwise"></i>
+        <span>Refresh</span>
+      </button>
+      <button type="button" class="btn btn-primary-solid" onclick="bukaFormTemplateBc()">
+        <i class="bi bi-plus-lg"></i>
+        <span>Buat Template</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- NAVIGASI 3 TAB UTAMA -->
+  <div class="keu-subtab-bar mb-4" id="bc-nav-tabs">
+    <button type="button" class="keu-subtab-btn active" id="tab-bc-tpl" onclick="switchTabBroadcast('tpl')">
+      <i class="bi bi-file-earmark-text"></i>
+      <span>1. Bank Template Pesan WA</span>
+    </button>
+    <button type="button" class="keu-subtab-btn" id="tab-bc-blast" onclick="switchTabBroadcast('blast')">
+      <i class="bi bi-megaphone"></i>
+      <span>2. Kirim Broadcast Massal / Per-ODP</span>
+    </button>
+    <button type="button" class="keu-subtab-btn" id="tab-bc-gw" onclick="switchTabBroadcast('gw')">
+      <i class="bi bi-whatsapp"></i>
+      <span>3. Pengaturan & Koneksi Gateway</span>
+      <span id="badge-gw-tab-status" class="status-badge neutral">Cek...</span>
+    </button>
+  </div>
+
+  <!-- FORM TAMBAH / EDIT TEMPLATE (INLINE) -->
+  <div id="box-form-tpl" class="inline-form-card mb-4" style="display:none;">
+    <div class="inline-form-header">
+      <h6 class="inline-form-title" id="title-form-tpl">Buat Template Pesan WA Baru</h6>
+      <button type="button" class="btn-close-inline" onclick="tutupFormTemplateBc()">
+        <i class="bi bi-x-lg"></i> Tutup
+      </button>
+    </div>
+
+    <form id="formTemplateBc" onsubmit="prosesSimpanTemplateBc(event)">
+      <input type="hidden" id="tpl-id" value="">
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-700">Kategori Pesan <span class="text-danger">*</span></label>
+          <select id="tpl-kategori" class="form-select" required>
+            <option value="Maintenance">Maintenance Jaringan</option>
+            <option value="Gangguan">Info Gangguan / FO Cut</option>
+            <option value="Tagihan">Pengingat Tagihan & Isolir</option>
+            <option value="Promo & Info">Promo & Upgrade Paket</option>
+            <option value="Layanan">Layanan & Informasi Umum</option>
+          </select>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label small fw-700">Judul Template <span class="text-danger">*</span></label>
+          <input type="text" id="tpl-judul" class="form-control" placeholder="Contoh: Pemberitahuan Maintenance Server Pusat" required>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label small fw-700">Isi Pesan WhatsApp <span class="text-danger">*</span></label>
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+          <span class="small text-muted-custom fw-600 me-1">Sisipkan Variabel:</span>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{nama}')">+ Nama</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{id}')">+ ID Plg</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{secret}')">+ Secret</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{paket}')">+ Paket</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{harga}')">+ Tagihan</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{jatuh_tempo}')">+ Jatuh Tempo</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{no_invoice}')">+ No Invoice</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{odp}')">+ ODP</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{port}')">+ Port</button>
+          <button type="button" class="bc-var-chip" onclick="sisipkanVariabelTpl('{alamat}')">+ Alamat</button>
+        </div>
+        <textarea id="tpl-isi" rows="8" class="form-control" placeholder="Ketik isi pesan WhatsApp di sini..." required></textarea>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="submit" id="btn-submit-tpl" class="btn btn-primary-solid">
+          <i class="bi bi-floppy me-1"></i> Simpan Template
+        </button>
+        <button type="button" class="btn btn-subtle" onclick="tutupFormTemplateBc()">Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= PANEL 1: BANK TEMPLATE ================= -->
+  <div id="panel-bc-tpl">
+    <div class="surface-card mb-3">
+      <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h6 class="fw-800 mb-0" style="font-size: 1.02rem;">Bank Template Pesan</h6>
+          <span class="badge bg-primary-soft text-primary rounded-pill mono-num px-2 py-1" id="bc-count-tpl">0 template tersedia</span>
+        </div>
+
+        <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2">
+          <input type="text" id="bc-search-tpl"
+            class="form-control form-control-sm rounded-3 px-3 full-mobile"
+            style="width: 230px;"
+            placeholder="Cari judul / isi template..." oninput="renderKartuTemplateBc()">
+
+          <select id="bc-filter-kat"
+            class="form-select form-select-sm rounded-3 fw-600"
+            style="width: 185px;"
+            onchange="renderKartuTemplateBc()">
+            <option value="ALL">Semua Kategori</option>
+            <option value="Maintenance">Maintenance</option>
+            <option value="Gangguan">Gangguan</option>
+            <option value="Tagihan">Tagihan</option>
+            <option value="Promo & Info">Promo & Info</option>
+            <option value="Layanan">Layanan</option>
+          </select>
+
+          <button type="button" class="btn btn-sm btn-subtle rounded-3 d-inline-flex align-items-center justify-content-center gap-1"
+            style="white-space: nowrap;"
+            onclick="refreshBroadcastAll()" title="Muat Ulang Template">
+            <i class="bi bi-arrow-clockwise"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3" id="grid-template-bc"></div>
+  </div>
+
+  <!-- ================= PANEL 2: BROADCAST MASSAL / PER-ODP ================= -->
+  <div id="panel-bc-blast" style="display:none;">
+    <div class="surface-card">
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-700">1. Pilih Template Pesan</label>
+          <select id="blast-select-tpl" class="form-select" onchange="pilihTemplateDiBlast()"></select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-700">2. Filter Jalur ODP</label>
+          <select id="blast-filter-odp" class="form-select" onchange="renderTargetBroadcast()">
+            <option value="ALL">Semua Jalur ODP</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-700">3. Filter Status Pelanggan</label>
+          <select id="blast-filter-status" class="form-select" onchange="renderTargetBroadcast()">
+            <option value="AKTIF_ONLY">Pelanggan Aktif Saja</option>
+            <option value="ISOLIR_ONLY">Pelanggan Isolir / Menunggak</option>
+            <option value="ALL">Semua Pelanggan (Kecuali Nonaktif)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- LIVE EDITOR PESAN -->
+      <div class="bc-editor-box">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <label class="form-label small fw-700 mb-0">
+            <i class="bi bi-pencil-square text-primary me-1"></i> View & Edit Teks Broadcast (Otomatis menyesuaikan variabel tiap klien):
+          </label>
+          <button type="button" class="btn btn-sm btn-subtle" onclick="pilihTemplateDiBlast()">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset ke Asli
+          </button>
+        </div>
+        <textarea id="blast-editor-pesan" rows="6" class="form-control" oninput="renderTargetBroadcast()"></textarea>
+      </div>
+
+      <!-- BAR AKSI KIRIM MASSAL OTOMATIS -->
+      <div class="bc-blast-bar">
+        <div>
+          <span class="small fw-700">Target Penerima: <strong id="blast-total-target">0 Pelanggan</strong></span>
+          <div class="small text-muted-custom" id="blast-gateway-hint">Mode Gateway aktif akan mengirim antrean otomatis dengan jeda acak.</div>
+        </div>
+        <button type="button" class="btn btn-excel" id="btn-blast-auto" onclick="eksekusiBroadcastMassalOtomatis()">
+          <i class="bi bi-send-fill"></i>
+          <span>Kirim Otomatis ke Semua Target</span>
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-modern align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="d-none d-lg-table-cell" style="width:45px;">No</th>
+              <th>Nama Pelanggan & ODP</th>
+              <th>No. WhatsApp</th>
+              <th>Pratinjau Pesan Klien</th>
+              <th class="text-end" style="width:150px;">Aksi Manual</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-target-broadcast"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PANEL 3: PENGATURAN & KONEKSI WA GATEWAY ================= -->
+  <div id="panel-bc-gw" style="display:none;">
+    <div class="row g-3">
+      <!-- KOLOM KIRI: FORM PENGATURAN PROVIDER & ANTI-SPAM -->
+      <div class="col-lg-6">
+        <div class="surface-card h-100">
+          <h6 class="fw-800 mb-3"><i class="bi bi-sliders text-primary me-2"></i>Pengaturan Mesin Pengirim (WA Gateway)</h6>
+          <form id="formWaSettings" onsubmit="simpanPengaturanGateway(event)">
+            <div class="mb-3">
+              <label class="form-label small fw-700">Pilih Metode / Provider Aktif</label>
+              <select id="gw-provider" class="form-select" onchange="toggleFormProviderGateway()">
+                <option value="LINKED_DEVICE">1. WhatsApp Biasa — Linked Device / Scan QR (Gratis)</option>
+                <option value="FONNTE">2. API Gateway Pihak Ketiga — Fonnte</option>
+                <option value="WABLAS">3. API Gateway Pihak Ketiga — Wablas</option>
+                <option value="MANUAL_WAME">4. Mode Manual Saja (Buka Link wa.me)</option>
+              </select>
+            </div>
+
+            <div id="box-gw-api-fields" style="display:none;">
+              <div class="mb-3">
+                <label class="form-label small fw-700">Endpoint Server URL <span class="text-muted-custom">(Opsional untuk Fonnte, wajib untuk Wablas)</span></label>
+                <input type="text" id="gw-api-url" class="form-control mono-num" placeholder="Contoh: https://api.fonnte.com/send atau https://solo.wablas.com">
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-700">API Token / Authorization Key</label>
+                <input type="password" id="gw-api-token" class="form-control mono-num" placeholder="Tempelkan Token API Anda di sini...">
+              </div>
+            </div>
+
+            <div class="bc-editor-box">
+              <label class="form-label small fw-700 mb-2">
+                <i class="bi bi-shield-check text-success me-1"></i> Pengaman Anti-Spam (Jeda Acak Antar Pesan)
+              </label>
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="small text-muted-custom">Jeda Minimal (Detik)</label>
+                  <input type="number" id="gw-delay-min" class="form-control mono-num" min="2" max="120" value="8" required>
+                </div>
+                <div class="col-6">
+                  <label class="small text-muted-custom">Jeda Maksimal (Detik)</label>
+                  <input type="number" id="gw-delay-max" class="form-control mono-num" min="3" max="180" value="15" required>
+                </div>
+              </div>
+              <div class="small text-muted-custom mt-2">
+                Server akan mengacak jeda antara minimal & maksimal detik tiap pengiriman massal agar akun WA operasional tetap aman.
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary-solid w-100 fw-700">
+              <i class="bi bi-floppy me-1"></i> Simpan Pengaturan Gateway
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- KOLOM KANAN: STATUS KONEKSI QR & ANTREAN -->
+      <div class="col-lg-6">
+        <div class="surface-card mb-3" id="card-linked-device-qr">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-800 mb-0"><i class="bi bi-qr-code-scan text-success me-2"></i>Koneksi WhatsApp Linked Device</h6>
+            <span id="gw-device-badge" class="badge bg-rose-soft text-rose">DISCONNECTED</span>
+          </div>
+
+          <div id="gw-qr-container" class="text-center bc-editor-box">
+            <p class="small text-muted-custom mb-2">Klik tombol <b>Hubungkan / Generate QR</b> lalu pindai dari menu <i>Perangkat Tertaut</i> di WhatsApp operasional Pandawa Net.</p>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-billing-success" onclick="hubungkanLinkedDevice()">
+              <i class="bi bi-qr-code"></i> Hubungkan / Generate QR
+            </button>
+            <button type="button" class="btn btn-billing-danger" onclick="putuskanLinkedDevice()">
+              <i class="bi bi-box-arrow-right"></i> Putuskan Perangkat
+            </button>
+          </div>
+        </div>
+
+        <!-- STATUS ANTREAN BROADCAST -->
+        <div class="surface-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-800 mb-0"><i class="bi bi-list-task text-primary me-2"></i>Monitor Antrean Pengiriman</h6>
+            <button type="button" class="btn btn-sm btn-subtle" onclick="bersihkanLogAntrean()">Bersihkan Log</button>
+          </div>
+          <div class="row g-2 my-2">
+            <div class="col-4">
+              <div class="mini-stat-box text-center">
+                <div class="fw-800 fs-5 mono-num text-amber" id="q-stat-pending">0</div>
+                <div class="small fw-600 text-muted-custom">Menunggu</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="mini-stat-box text-center">
+                <div class="fw-800 fs-5 mono-num text-emerald" id="q-stat-sent">0</div>
+                <div class="small fw-600 text-muted-custom">Terkirim</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="mini-stat-box text-center">
+                <div class="fw-800 fs-5 mono-num text-rose" id="q-stat-failed">0</div>
+                <div class="small fw-600 text-muted-custom">Gagal</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-responsive" style="max-height: 220px;">
+            <table class="table table-modern align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Penerima</th>
+                  <th>Status</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="tabel-log-antrean">
+                <tr class="empty-row"><td colspan="3" class="text-center text-muted-custom py-3">Belum ada aktivitas antrean.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

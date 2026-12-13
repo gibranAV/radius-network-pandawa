@@ -1,0 +1,242 @@
+<!-- File: public/pages/dashboard.html -->
+<section id="page-dashboard" class="page-section">
+    <!-- Hero Welcome + Live Router Telemetry -->
+    <div class="row g-3 mb-3 mb-md-4">
+        <div class="col-lg-7">
+            <div class="hero-banner h-100">
+                <div class="hero-mesh"></div>
+                <div class="position-relative z-1 d-flex flex-column justify-content-between h-100">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-3 py-1 fw-600">
+                                <i class="bi bi-calendar3 me-1"></i> <span id="hero-date">Selasa, 08 Desember
+                                    2026</span>
+                            </span>
+                        </div>
+                        <h3 class="fw-800 text-white mb-1" id="hero-greeting">Selamat Pagi, Amrullah! 👋</h3>
+                        <p class="text-white text-opacity-85 small mb-3">
+                            Pantau performa router inti, status koneksi PPPoE pelanggan, dan arus penagihan Pandawa
+                            Network secara real-time.
+                        </p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-off-white btn-sm fw-700 px-3" onclick="navigateTo('pelanggan')">
+                            <i class="bi bi-person-plus-fill me-1"></i> Pelanggan
+                        </button>
+                        <button class="btn btn-white-glass btn-sm fw-600 px-3" onclick="navigateTo('billing')">
+                            <i class="bi bi-receipt me-1"></i> Tagihan
+                        </button>
+                        <button class="btn btn-white-glass btn-sm fw-600 px-3" onclick="loadDashboard()">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Sync Live
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live MikroTik Telemetry Card -->
+        <div class="col-lg-5">
+            <div class="surface-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <div class="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden">
+                            <span id="dash-router-badge" class="status-badge neutral flex-shrink-0">
+                                <span class="pulse-dot"></span> MEMUAT...
+                            </span>
+                            <select id="dash-router-select"
+                                class="form-select form-select-sm fw-700 border-0 bg-subtle-input"
+                                style="min-width: 0;"></select>
+                        </div>
+                        <button class="btn btn-icon-surface flex-shrink-0" id="btn-refresh-router"
+                            title="Refresh Router">
+                            <i class="bi bi-arrow-repeat"></i>
+                        </button>
+                    </div>
+
+                    <div
+                        class="d-flex flex-wrap align-items-center justify-content-between gap-1 text-muted-custom small mb-3 pb-2 border-bottom-subtle">
+                        <span id="dash-router-board" class="fw-600">MikroTik RouterOS</span>
+                        <span class="mono-num"><i class="bi bi-clock-history me-1"></i><span
+                                id="dash-router-uptime">-</span></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-600 text-muted-custom">CPU Load</span>
+                            <span class="mono-num fw-700 text-primary" id="dash-cpu">0%</span>
+                        </div>
+                        <div class="progress progress-slim">
+                            <div id="dash-cpu-bar" class="progress-bar bg-primary" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-600 text-muted-custom">Free Memory (RAM)</span>
+                            <span class="mono-num fw-700 text-info" id="dash-ram">0 MB</span>
+                        </div>
+                        <div class="progress progress-slim">
+                            <div id="dash-ram-bar" class="progress-bar bg-info" style="width: 65%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-2 border-top-subtle d-flex justify-content-between align-items-center small">
+                    <span class="text-muted-custom">Endpoint REST API</span>
+                    <span class="mono-num text-success fw-600"><i class="bi bi-lock-fill me-1"></i>HTTPS :8443</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bento Group 1: Status Layanan PPPoE Live -->
+    <div class="surface-card mb-3 mb-md-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <div class="section-icon bg-primary-soft text-primary"><i class="bi bi-broadcast"></i></div>
+                <div>
+                    <h6 class="fw-700 mb-0">Status Layanan & Koneksi PPPoE</h6>
+                    <small class="text-muted-custom" id="dash-last-sync">Telemetri langsung dari router aktif</small>
+                </div>
+            </div>
+            <span class="badge bg-subtle text-muted-custom rounded-pill px-3 py-2 mono-num small">
+                DB Pelanggan Aktif: <strong id="dash-db-aktif" class="text-body ms-1">0</strong>
+            </span>
+        </div>
+
+        <div class="row g-2 g-md-3">
+            <div class="col-6 col-xl-3">
+                <div class="metric-tile">
+                    <div class="metric-icon bg-indigo-soft text-indigo"><i class="bi bi-hdd-network"></i></div>
+                    <div>
+                        <div class="metric-label">Total Secret</div>
+                        <div class="metric-value mono-num" id="dash-total-secret">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="metric-tile">
+                    <div class="metric-icon bg-emerald-soft text-emerald"><i class="bi bi-wifi"></i></div>
+                    <div>
+                        <div class="metric-label">PPPoE Online</div>
+                        <div class="metric-value mono-num text-emerald" id="dash-pppoe-online">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="metric-tile">
+                    <div class="metric-icon bg-slate-soft text-slate"><i class="bi bi-wifi-off"></i></div>
+                    <div>
+                        <div class="metric-label">PPPoE Offline</div>
+                        <div class="metric-value mono-num" id="dash-pppoe-offline">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="metric-tile">
+                    <div class="metric-icon bg-rose-soft text-rose"><i class="bi bi-slash-circle"></i></div>
+                    <div>
+                        <div class="metric-label">Terisolir</div>
+                        <div class="metric-value mono-num text-rose" id="dash-pppoe-isolir">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bento Group 2: Billing & Keuangan Ringkas + Visual Charts -->
+    <div class="row g-3 mb-3 mb-md-4">
+        <div class="col-lg-5">
+            <div class="surface-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="section-icon bg-emerald-soft text-emerald"><i class="bi bi-pie-chart-fill"></i>
+                        </div>
+                        <h6 class="fw-700 mb-0">Distribusi Koneksi PPPoE</h6>
+                    </div>
+                </div>
+                <div style="height: 220px; position: relative;">
+                    <canvas id="chart-pppoe"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="surface-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="section-icon bg-amber-soft text-amber"><i class="bi bi-cash-coin"></i></div>
+                            <div>
+                                <h6 class="fw-700 mb-0">Ringkasan Penagihan & Kas</h6>
+                                <small class="text-muted-custom">Ikhtisar invoice & saldo kas</small>
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-subtle px-3 fw-600 flex-shrink-0" onclick="navigateTo('billing')">
+                            Detail <i class="bi bi-chevron-right small"></i>
+                        </button>
+                    </div>
+
+                    <div class="row g-2 g-sm-3 mb-3">
+                        <div class="col-4">
+                            <div class="mini-stat-box">
+                                <span class="small text-muted-custom d-block">Lunas</span>
+                                <span class="fw-800 mono-num text-emerald" style="font-size: 0.88rem;"
+                                    id="dash-bill-lunas">Rp 0</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="mini-stat-box">
+                                <span class="small text-muted-custom d-block">Belum Bayar</span>
+                                <span class="fw-800 mono-num text-rose" style="font-size: 0.88rem;"
+                                    id="dash-bill-belum">Rp 0</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="mini-stat-box">
+                                <span class="small text-muted-custom d-block">Saldo Kas</span>
+                                <span class="fw-800 mono-num text-primary" style="font-size: 0.88rem;"
+                                    id="dash-saldo-kas">Rp 0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="height: 155px; position: relative;">
+                    <canvas id="chart-billing"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabel Pelanggan Aktif Terbaru -->
+    <div class="surface-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <div class="section-icon bg-indigo-soft text-indigo"><i class="bi bi-person-lines-fill"></i></div>
+                <h6 class="fw-700 mb-0">Pelanggan Terdaftar (Database)</h6>
+            </div>
+            <button class="btn btn-sm btn-primary-gradient px-3" onclick="navigateTo('pelanggan')">
+                Lihat Semua
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Kode</th>
+                        <th>Nama Pelanggan</th>
+                        <th>Username PPPoE</th>
+                        <th>Paket</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="dash-pelanggan-tbody">
+                    <tr class="empty-row">
+                        <td colspan="5" class="text-center text-muted-custom py-4">Memuat data pelanggan...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>

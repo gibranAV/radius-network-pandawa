@@ -1,0 +1,220 @@
+<!-- File: public/pages/mapping.html -->
+<section class="page-section">
+  <!-- HEADER BAR -->
+  <div class="page-header-bar">
+    <div>
+      <h4>Mapping Topologi & Jalur Jaringan</h4>
+      <p>Visualisasi real-time node OLT/Server, ODC, ODP, kabel optik FTTH, dan status koneksi klien</p>
+    </div>
+    <div class="header-action-group">
+      <button type="button" class="btn btn-primary-solid" onclick="fitAllMappingMarkers()">
+        <i class="bi bi-arrows-fullscreen"></i>
+        <span>Fokus Semua Titik</span>
+      </button>
+      <button type="button" class="btn btn-mikrotik-sync" id="btn-refresh-mapping" onclick="loadMapping(true)">
+        <i class="bi bi-arrow-repeat"></i>
+        <span>Refresh Peta</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- KANVAS PETA MAPLIBRE NOC -->
+  <div class="surface-card map-topology-card mb-3">
+    <div class="map-picker-wrapper map-topology-wrapper">
+      <!-- Switcher Basemap -->
+      <div class="map-type-switcher">
+        <button type="button" id="map-btn-street" class="active" onclick="setTopologyBasemap('street')">Map</button>
+        <button type="button" id="map-btn-sat" onclick="setTopologyBasemap('satellite')">Satellite</button>
+      </div>
+
+      <!-- Ringkasan Estimasi Panjang Kabel (Haversine) -->
+      <div class="map-floating-cable">
+        <span><i class="cable-swatch-backbone"></i> Backbone: <strong id="cable-len-backbone" class="mono-num">0 m</strong></span>
+        <span><i class="cable-swatch-dist"></i> Distribusi: <strong id="cable-len-dist" class="mono-num">0 m</strong></span>
+        <span><i class="cable-swatch-drop"></i> Dropcore: <strong id="cable-len-drop" class="mono-num">0 m</strong></span>
+      </div>
+
+      <div id="isp-topology-map"></div>
+    </div>
+  </div>
+
+  <!-- PANEL LEGENDA FILTER NOC & LIVE STATUS COUNTER -->
+  <div class="surface-card mb-3">
+    <div class="noc-legend-wrap">
+      <div class="noc-legend-left">
+        <!-- Baris 1: Filter Perangkat & Jalur Kabel -->
+        <div class="noc-legend-row">
+          <span class="noc-row-title">Perangkat & Jalur</span>
+          <div class="noc-chip-group">
+            <label class="noc-chip active" id="chip-layer-server">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('server', this.checked, 'chip-layer-server')">
+              <span class="dot-icon dot-server"><i class="bi bi-hdd-rack-fill"></i></span>
+              <span>Server / OLT</span>
+            </label>
+            <label class="noc-chip active" id="chip-layer-odc">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('odc', this.checked, 'chip-layer-odc')">
+              <span class="dot-icon dot-odc"><i class="bi bi-diagram-3-fill"></i></span>
+              <span>ODC</span>
+            </label>
+            <label class="noc-chip active" id="chip-layer-odp">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('odp', this.checked, 'chip-layer-odp')">
+              <span class="dot-icon dot-odp"><i class="bi bi-hdd-network-fill"></i></span>
+              <span>ODP</span>
+            </label>
+            <label class="noc-chip active" id="chip-layer-client">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('client', this.checked, 'chip-layer-client')">
+              <span class="dot-icon dot-client"><i class="bi bi-house-door-fill"></i></span>
+              <span>Pelanggan</span>
+            </label>
+            <label class="noc-chip active" id="chip-layer-dropcore">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('dropcore', this.checked, 'chip-layer-dropcore')">
+              <span class="dot-icon dot-dropcore"><i class="bi bi-bezier2"></i></span>
+              <span>Garis Dropcore</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Baris 2: Filter Status Klien -->
+        <div class="noc-legend-row noc-legend-divider">
+          <span class="noc-row-title">Status Klien</span>
+          <div class="noc-chip-group">
+            <label class="noc-chip active" id="chip-st-online">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('online', this.checked, 'chip-st-online')">
+              <span class="status-dot st-online"></span>
+              <span>Online</span>
+            </label>
+            <label class="noc-chip active" id="chip-st-offline">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('offline', this.checked, 'chip-st-offline')">
+              <span class="status-dot st-offline"></span>
+              <span>Offline</span>
+            </label>
+            <label class="noc-chip active" id="chip-st-isolir">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('isolir', this.checked, 'chip-st-isolir')">
+              <span class="status-dot st-isolir"></span>
+              <span>Isolir (H+1)</span>
+            </label>
+            <label class="noc-chip active" id="chip-st-vip">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('vip', this.checked, 'chip-st-vip')">
+              <span class="status-dot st-vip"></span>
+              <span>Member VIP</span>
+            </label>
+            <label class="noc-chip active" id="chip-st-nonaktif">
+              <input type="checkbox" checked onchange="toggleTopologyFilter('nonaktif', this.checked, 'chip-st-nonaktif')">
+              <span class="status-dot st-nonaktif"></span>
+              <span>Nonaktif</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kotak Ringkasan Live Counter -->
+      <div class="noc-live-box">
+        <div class="noc-live-header">
+          <span class="small fw-800 text-uppercase">Live Status Klien</span>
+          <small class="text-muted-custom mono-num" id="map-last-sync">--:--:--</small>
+        </div>
+        <div class="noc-live-counts">
+          <span><i class="st-online"></i> Online: <strong id="cnt-map-online" class="mono-num">0</strong></span>
+          <span><i class="st-offline"></i> Offline: <strong id="cnt-map-offline" class="mono-num">0</strong></span>
+          <span><i class="st-isolir"></i> Isolir: <strong id="cnt-map-isolir" class="mono-num">0</strong></span>
+          <span><i class="st-vip"></i> VIP: <strong id="cnt-map-vip" class="mono-num">0</strong></span>
+          <span><i class="st-nonaktif"></i> Nonaktif: <strong id="cnt-map-nonaktif" class="mono-num">0</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DIREKTORI PERANGKAT & PELANGGAN TERPETAKAN -->
+  <div class="surface-card">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <h6 class="fw-800 mb-0" style="font-size: 1.02rem;">Direktori Titik Koordinat & Topologi</h6>
+      <span class="badge bg-primary-soft text-primary rounded-pill mono-num px-2 py-1" id="mapping-dir-count">0 titik</span>
+    </div>
+
+    <!-- Bar Show Entri & Filter tepat di atas tabel -->
+    <div class="tbl-toolbar">
+      <!-- Show Entri: di bawah saat mobile (order-2), di kiri saat desktop (order-lg-1) -->
+      <div class="tbl-show order-2 order-lg-1">
+        <label for="mapping-dir-page-size" class="tbl-show-label">
+          Show
+        </label>
+        <select
+          id="mapping-dir-page-size"
+          class="form-select form-select-sm mono-num rounded-3 tbl-show-size"
+          onchange="changeMappingDirPageSize(this.value)"
+        >
+          <option value="10">10</option>
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+        </select>
+        <span class="tbl-show-label">entri</span>
+      </div>
+
+      <!-- Filter & Refresh: di atas saat mobile (order-1), di kanan saat desktop (order-lg-2) -->
+      <div class="page-toolbar-actions d-flex flex-wrap align-items-center gap-2 order-1 order-lg-2">
+        <input type="text" id="search-mapping-dir"
+          class="form-control form-control-sm rounded-3 px-3 full-mobile"
+          style="width: 220px;"
+          placeholder="Cari nama / PPPoE / ODP..." oninput="handleMappingDirFilterChange()">
+
+        <select id="filter-mapping-tipe" class="form-select form-select-sm rounded-3 fw-600"
+          style="width: 145px;"
+          onchange="handleMappingDirFilterChange()">
+          <option value="ALL">Semua Tipe</option>
+          <option value="SERVER">Server / OLT</option>
+          <option value="ODC">ODC</option>
+          <option value="ODP">ODP</option>
+          <option value="PELANGGAN">Pelanggan</option>
+        </select>
+
+        <select id="filter-mapping-status" class="form-select form-select-sm rounded-3 fw-600"
+          style="width: 155px;"
+          onchange="handleMappingDirFilterChange()">
+          <option value="ALL">Semua Status</option>
+          <option value="ONLINE">Online (PPPoE)</option>
+          <option value="OFFLINE">Offline</option>
+          <option value="ISOLIR">Isolir</option>
+          <option value="VIP">Member VIP</option>
+          <option value="NO_GPS">Belum Ada GPS</option>
+        </select>
+
+        <button type="button" class="btn btn-sm btn-subtle rounded-3 d-inline-flex align-items-center justify-content-center gap-1 full-mobile"
+          style="white-space: nowrap;"
+          onclick="loadMapping(true)">
+          <i class="bi bi-arrow-clockwise"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table-modern w-100 align-middle mb-0" style="width: 100%;">
+        <thead>
+          <tr>
+            <th class="d-none d-lg-table-cell" style="width: 54px;">No</th>
+            <th class="d-none d-lg-table-cell" style="width: 105px;">Tipe</th>
+            <th style="width: 25%;">Nama Perangkat / Pelanggan</th>
+            <th>Detail Jalur & Teknis</th>
+            <th class="d-none d-lg-table-cell" style="width: 130px;">Status</th>
+            <th class="text-end" style="width: 125px; white-space: nowrap;">Navigasi Peta</th>
+          </tr>
+        </thead>
+        <tbody id="mapping-dir-tbody">
+          <tr class="empty-row">
+            <td colspan="6" class="text-center py-4 text-muted-custom">Memuat data topologi jaringan...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div
+      id="mapping-dir-pagination-bar"
+      class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle"
+    >
+      <small id="mapping-dir-page-info" class="text-muted-custom fw-600">
+        Menampilkan 0–0 dari 0 titik
+      </small>
+      <div id="mapping-dir-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+    </div>
+  </div>
+</section>

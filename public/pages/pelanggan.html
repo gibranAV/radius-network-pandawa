@@ -1,0 +1,114 @@
+<!-- File: public/pages/pelanggan.html -->
+<section id="page-pelanggan" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Database Pelanggan</h4>
+            <p>Manajemen data master klien, kontrol aktif/nonaktif PPPoE, pemantauan koneksi live MikroTik, dan seleksi Broadcast</p>
+        </div>
+        <div class="header-action-group">
+            <button type="button" class="btn btn-mikrotik-blue" id="btn-sync-mt-plg"
+                onclick="syncPelangganDenganMikrotik()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Cek Koneksi MikroTik</span>
+            </button>
+            <button type="button" class="btn btn-primary-solid" onclick="siapkanBroadcast()">
+                <i class="bi bi-megaphone-fill"></i>
+                <span>Lanjut ke Broadcast (<span id="count-selected-bc">0</span>)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 Kartu Ringkasan KPI Pelanggan -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Total Pelanggan</span>
+                    <span class="badge bg-primary-soft text-primary rounded-2"><i class="bi bi-people-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5" id="stat-plg-total">0</div>
+                <small class="text-muted-custom" id="stat-plg-kriteria-sub">0 VIP • 0 Reguler</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Pelanggan Aktif</span>
+                    <span class="badge bg-emerald-soft text-emerald rounded-2"><i class="bi bi-check-circle-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-emerald" id="stat-plg-aktif">0</div>
+                <small class="text-muted-custom" id="stat-plg-online-sub">Live: belum dicek</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Isolir / Non Aktif</span>
+                    <span class="badge bg-rose-soft text-rose rounded-2"><i class="bi bi-slash-circle-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-danger" id="stat-plg-isolir">0 Klien</div>
+                <small class="text-muted-custom" id="stat-plg-isolir-sub">0 Isolir • 0 Non Aktif</small>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="surface-card h-100 py-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="small fw-600 text-muted-custom">Titik ODP Aktif</span>
+                    <span class="badge bg-amber-soft text-amber rounded-2"><i class="bi bi-diagram-3-fill"></i></span>
+                </div>
+                <div class="fw-800 mono-num fs-5 text-primary" id="stat-plg-odp">0 ODP</div>
+                <small class="text-muted-custom">Distribusi jalur terpakai</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabel Daftar Database Pelanggan -->
+    <div class="surface-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0">Daftar Pelanggan <span class="text-muted-custom fw-600" id="info-jumlah-pelanggan">(0 ditampilkan)</span></h6>
+            </div>
+            <div class="page-toolbar-actions d-flex flex-wrap gap-2">
+                <input type="text" id="plg-search" class="form-control form-control-sm rounded-3 px-3"
+                    style="width: 210px;" placeholder="Cari nama / PPPoE / HP..." oninput="renderTabelPelanggan()">
+                <select id="plg-filter-odp" class="form-select form-select-sm rounded-3" style="width: 175px;" onchange="renderTabelPelanggan()">
+                    <option value="ALL">Semua ODP</option>
+                </select>
+                <select id="plg-filter-status" class="form-select form-select-sm rounded-3" style="width: 185px;" onchange="handleFilterStatusPelangganChange()">
+                    <option value="ALL">Semua Status</option>
+                    <option value="Aktif">Aktif</option>
+                    <option value="Online">● Online (MikroTik)</option>
+                    <option value="Offline">● Offline (MikroTik)</option>
+                    <option value="ISOLIR">Isolir</option>
+                    <option value="Non Aktif">Non Aktif</option>
+                </select>
+                <select id="plg-sort" class="form-select form-select-sm rounded-3" style="width: 195px;" onchange="renderTabelPelanggan()">
+                    <option value="TERBARU">Urutan: Terbaru</option>
+                    <option value="NAMA_ASC">Urutan: Nama (A–Z)</option>
+                    <option value="SECRET_ASC">Urutan: Secret PPPoE (A–Z)</option>
+                    <option value="TGL_DESC">Urutan: Tgl Pasang Terbaru</option>
+                    <option value="ODP_PORT">Urutan: ODP & Port</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 36px;">
+                            <input type="checkbox" class="form-check-input" id="chk-all-plg" onchange="pilihSemuaPelanggan(this.checked)">
+                        </th>
+                        <th>Pelanggan & Kontak</th>
+                        <th>Jalur ODP</th>
+                        <th>Secret & Paket</th>
+                        <th>Alamat</th>
+                        <th>Status & Koneksi</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="tabel-pelanggan"></tbody>
+            </table>
+        </div>
+    </div>
+</section>

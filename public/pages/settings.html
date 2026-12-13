@@ -1,0 +1,164 @@
+<!-- File: public/pages/settings.html -->
+<section id="page-settings" class="page-section">
+    <div class="page-header-bar">
+        <div>
+            <h4>Pengaturan Aplikasi</h4>
+            <p>Identitas ISP, logo, dan tampilan brand yang dipakai di seluruh aplikasi</p>
+        </div>
+        <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="muatPengaturanTenant()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Muat Ulang</span>
+            </button>
+            <button type="button" class="btn btn-primary-solid" onclick="simpanPengaturanTenant()">
+                <i class="bi bi-floppy-fill"></i>
+                <span>Simpan Pengaturan</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- KIRI: FORM IDENTITAS -->
+        <div class="col-12 col-xl-7">
+            <div class="surface-card h-100">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-primary-soft text-primary rounded-2 px-2 py-1"><i class="bi bi-building"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">1. Identitas ISP</span>
+                </div>
+
+                <form id="form-settings-tenant" class="psb-unified-form" onsubmit="event.preventDefault(); simpanPengaturanTenant();">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-600 mb-1">Nama ISP <span class="text-danger">*</span></label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-broadcast text-primary"></i></span>
+                                <input type="text" id="set-nama-isp" class="form-control" data-no-cap
+                                    placeholder="Contoh: Pandawa Network Solution" required>
+                            </div>
+                            <div class="form-text small text-muted-custom">Nama lengkap yang tampil di header, login, dan dokumen.</div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-600 mb-1">Nama Singkat / Brand</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-type text-primary"></i></span>
+                                <input type="text" id="set-nama-singkat" class="form-control" data-no-cap
+                                    placeholder="Contoh: PANDAWA">
+                            </div>
+                            <div class="form-text small text-muted-custom">Teks besar di sidebar. Kosongkan untuk memakai kata pertama Nama ISP.</div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-600 mb-1">Sub Judul Brand</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-tag text-primary"></i></span>
+                                <input type="text" id="set-subjudul" class="form-control" data-no-cap
+                                    placeholder="Contoh: NETWORK NOC">
+                            </div>
+                            <div class="form-text small text-muted-custom">Teks kecil di bawah brand pada sidebar.</div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-600 mb-1">Kode ISP</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-hash text-primary"></i></span>
+                                <input type="text" id="set-kode-isp" class="form-control mono-num" data-no-cap
+                                    placeholder="Contoh: PANDAWA">
+                            </div>
+                            <div class="form-text small text-muted-custom">Dipakai untuk suffix PPPoE (contoh: nama@kode).</div>
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-600 mb-1">Nomor WhatsApp CS</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-whatsapp text-success"></i></span>
+                                <input type="text" id="set-no-wa" class="form-control mono-num" data-no-cap
+                                    placeholder="Contoh: 62812xxxxxxx">
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-600 mb-1">Alamat Kantor</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-geo-alt text-primary"></i></span>
+                                <input type="text" id="set-alamat" class="form-control" data-no-cap
+                                    placeholder="Contoh: Anyar, Serang, Banten">
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-600 mb-1">Slogan Halaman Login</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-chat-quote text-primary"></i></span>
+                                <input type="text" id="set-slogan" class="form-control" data-no-cap
+                                    placeholder="Contoh: Radius, Billing & MikroTik NOC Portal">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- KANAN: LOGO & PRATINJAU -->
+        <div class="col-12 col-xl-5">
+            <div class="surface-card h-100">
+                <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+                    <span class="badge bg-emerald-soft text-emerald rounded-2 px-2 py-1"><i class="bi bi-image-fill"></i></span>
+                    <span class="small fw-800 text-uppercase tracking-wide">2. Logo & Pratinjau Header</span>
+                </div>
+
+                <div class="p-3 rounded-3 border bg-subtle mb-3">
+                    <div class="small fw-700 text-muted-custom mb-2">
+                        <i class="bi bi-eye me-1"></i>Pratinjau Sidebar
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div id="set-logo-preview-box" class="brand-emblem sm">
+                            <img id="set-logo-preview" src="" alt="Logo ISP" class="d-none"
+                                style="width:100%;height:100%;object-fit:contain;">
+                            <i class="bi bi-hexagon-fill" id="set-logo-placeholder-icon"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="fw-800 text-truncate" id="set-preview-singkat">PANDAWA</div>
+                            <div class="small text-muted-custom text-truncate" id="set-preview-subjudul">NETWORK NOC</div>
+                        </div>
+                    </div>
+                    <hr class="my-3">
+                    <div class="small fw-700 text-muted-custom mb-2">
+                        <i class="bi bi-window me-1"></i>Pratinjau Halaman Login
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div id="set-logo-login-box" class="brand-emblem">
+                            <img id="set-logo-login" src="" alt="Logo ISP" class="d-none"
+                                style="width:100%;height:100%;object-fit:contain;">
+                            <i class="bi bi-hexagon-fill" id="set-logo-login-icon"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="fw-800 text-truncate" id="set-preview-nama">Pandawa Network Solution</div>
+                            <div class="small text-muted-custom text-truncate" id="set-preview-slogan">Radius, Billing & MikroTik NOC Portal</div>
+                        </div>
+                    </div>
+                </div>
+
+                <label class="form-label small fw-600 mb-1">Unggah Logo</label>
+                <input type="file" id="set-logo-file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml">
+                <div class="form-text small text-muted-custom">
+                    PNG, JPG, WEBP, GIF, atau SVG. Maksimal 400 KB. Jika kosong, nama ISP yang ditampilkan.
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="button" class="btn btn-sm btn-subtle" onclick="hapusLogoPengaturan()">
+                        <i class="bi bi-trash3 me-1"></i>Hapus Logo
+                    </button>
+                </div>
+
+                <div class="mt-4 pt-3 border-top">
+                    <div class="small fw-700 text-muted-custom mb-2">Informasi</div>
+                    <div class="small text-muted-custom">
+                        Logo & nama ini otomatis dipakai pada sidebar, halaman login, judul tab,
+                        struk, invoice, laporan, dan pesan WhatsApp.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
