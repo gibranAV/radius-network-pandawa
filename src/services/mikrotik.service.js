@@ -1,5 +1,18 @@
 // File: src/services/mikrotik.service.js
 require('dotenv').config();
+const https = require('https');
+
+// Router MikroTik umumnya memakai sertifikat self-signed pada service www-ssl.
+// Agar aplikasi tetap bisa terhubung TANPA mematikan verifikasi TLS untuk seluruh
+// proses (yang membahayakan koneksi lain seperti WA gateway), toleransi sertifikat
+// hanya diterapkan pada request ke router.
+const TOLERANSI_SERTIFIKAT_ROUTER =
+  String(process.env.MT_ALLOW_SELF_SIGNED || 'true').toLowerCase() !== 'false';
+
+const httpsAgentRouter = new https.Agent({
+  rejectUnauthorized: !TOLERANSI_SERTIFIKAT_ROUTER,
+  keepAlive: true,
+});
 
 let runtimeConfig = {
   host: normalisasiUrlRestMikrotik(process.env.MT_HOST || 'http://192.168.216.1:8088/rest'),
@@ -59,6 +72,84 @@ function resetCircuit(host) {
   delete circuitState[host];
 }
 
+// Permintaan HTTP ke router memakai modul native agar toleransi sertifikat
+// self-signed hanya berlaku untuk koneksi ke MikroTik, bukan seluruh proses.
+function requestRouter(method, urlStr, headers, payload, timeoutMs) {
+  return new Promise((resolve) => {
+    let url;
+    try {
+      url = new URL(urlStr);
+    } catch (e) {
+      return resolve({ ok: false, error: `URL router tidak valid: ${urlStr}` });
+    }
+
+    const isHttps = url.protocol === 'https:';
+    const mod = isHttps ? https : require('http');
+    const bodyStr = payload ? JSON.stringify(payload) : null;
+
+    const reqHeaders = { ...headers };
+    if (bodyStr) reqHeaders['Content-Length'] = Buffer.byteLength(bodyStr);
+
+    let selesai = false;
+    const selesaiSekali = (hasil) => {
+      if (selesai) return;
+      selesai = true;
+      resolve(hasil);
+    };
+
+    const req = mod.request(
+      {
+        hostname: url.hostname,
+        port: url.port || (isHttps ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
+        method,
+        headers: reqHeaders,
+        agent: isHttps ? httpsAgentRouter : undefined,
+        rejectUnauthorized: isHttps ? !TOLERANSI_SERTIFIKAT_ROUTER : undefined,
+      },
+      (res) => {
+        let raw = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          raw += chunk;
+        });
+        res.on('end', () => {
+          let data = null;
+          try {
+            data = raw ? JSON.parse(raw) : null;
+          } catch (_) {
+            data = raw;
+          }
+          selesaiSekali({ statusCode: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, data });
+        });
+      }
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      selesaiSekali({ ok: false, error: `Timeout koneksi ke ${url.origin}`, timeout: true });
+    });
+
+    req.on('error', (err) => {
+      const kode = err.code || '';
+      let pesan = err.message || 'Gagal menghubungi router';
+      if (kode === 'DEPTH_ZERO_SELF_SIGNED_CERT' || kode === 'SELF_SIGNED_CERT_IN_CHAIN' || kode === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') {
+        pesan = 'Sertifikat router self-signed ditolak. Set MT_ALLOW_SELF_SIGNED=true di .env atau pasang sertifikat resmi di router.';
+      } else if (kode === 'ECONNREFUSED') {
+        pesan = `Koneksi ditolak oleh ${url.host}. Pastikan service www-ssl aktif di router.`;
+      } else if (kode === 'ENOTFOUND' || kode === 'EAI_AGAIN') {
+        pesan = `Host ${url.hostname} tidak dapat ditemukan.`;
+      } else if (kode === 'ETIMEDOUT') {
+        pesan = `Timeout koneksi ke ${url.origin}.`;
+      }
+      selesaiSekali({ ok: false, error: pesan, code: kode });
+    });
+
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
 async function panggilRestMikrotik(method, endpoint, body = null, overrideCfg = null, timeoutMs = 8000) {
   const cfg = getMikrotikConfigAktif(overrideCfg);
   if (!cfg.enabled) return { ok: false, error: 'Sinkronisasi router dinonaktifkan.' };
@@ -76,42 +167,36 @@ async function panggilRestMikrotik(method, endpoint, body = null, overrideCfg = 
   const cb = cekCircuitBreaker(cfg.host);
   if (cb.blocked) return { ok: false, error: cb.message };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const authHeader = 'Basic ' + Buffer.from(`${cfg.user}:${cfg.pass}`).toString('base64');
 
   try {
-    const res = await fetch(`${cfg.host}${endpoint}`, {
+    const res = await requestRouter(
       method,
-      headers: {
+      `${cfg.host}${endpoint}`,
+      {
         Authorization: authHeader,
         'Content-Type': 'application/json',
       },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
+      body,
+      timeoutMs
+    );
 
-    clearTimeout(timer);
-    const text = await res.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch (_) {
-      data = text;
+    if (res.timeout) {
+      catatKegagalan(cfg.host);
+      return { ok: false, error: res.error };
     }
 
     if (!res.ok) {
-      const msg = (data && (data.detail || data.message)) || `HTTP ${res.status}`;
-      return { ok: false, status: res.status, error: msg };
+      catatKegagalan(cfg.host);
+      const msg = (res.data && (res.data.detail || res.data.message)) || `HTTP ${res.statusCode}`;
+      return { ok: false, status: res.statusCode, error: msg };
     }
 
     resetCircuit(cfg.host);
-    return { ok: true, data };
+    return { ok: true, data: res.data };
   } catch (err) {
-    clearTimeout(timer);
     catatKegagalan(cfg.host);
-    const pesan = err.name === 'AbortError' ? `Timeout koneksi ke ${cfg.host}` : err.message;
-    return { ok: false, error: pesan };
+    return { ok: false, error: err.message };
   }
 }
 
