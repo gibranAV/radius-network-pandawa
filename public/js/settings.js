@@ -39,12 +39,15 @@ function renderPratinjauPengaturan() {
   ["set-logo-preview", "set-logo-login"].forEach((id) => {
     const img = document.getElementById(id);
     if (!img) return;
+    const box = img.closest(".brand-emblem");
     if (punyaLogo) {
       img.src = _logoDraft;
       img.classList.remove("d-none");
+      if (box) box.classList.add("has-logo");
     } else {
       img.removeAttribute("src");
       img.classList.add("d-none");
+      if (box) box.classList.remove("has-logo");
     }
   });
   ["set-logo-placeholder-icon", "set-logo-login-icon"].forEach((id) => {

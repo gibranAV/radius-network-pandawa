@@ -138,6 +138,23 @@ body {
   flex-shrink: 0;
 }
 
+/* Mode logo gambar: tanpa kotak biru, ukuran lebih besar, latar transparan */
+.brand-emblem.has-logo {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  width: 92px;
+  height: 92px;
+}
+
+.brand-emblem.sm.has-logo {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  width: 52px;
+  height: 52px;
+}
+
 /* ================= APP SHELL & CLEAN ACCORDION SIDEBAR ================= */
 .app-shell {
   display: flex;

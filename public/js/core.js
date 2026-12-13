@@ -140,14 +140,17 @@ function terapkanBranding(data) {
     const img = document.getElementById(id);
     const fallback = document.getElementById(id + "-icon");
     if (!img) return;
+    const box = img.closest(".brand-emblem");
     if (logo) {
       img.src = logo;
       img.classList.remove("d-none");
       if (fallback) fallback.classList.add("d-none");
+      if (box) box.classList.add("has-logo");
     } else {
       img.removeAttribute("src");
       img.classList.add("d-none");
       if (fallback) fallback.classList.remove("d-none");
+      if (box) box.classList.remove("has-logo");
     }
   });
 }
