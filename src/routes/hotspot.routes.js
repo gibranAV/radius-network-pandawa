@@ -118,6 +118,90 @@ function genRandomCode(length = 6, mode = 'ALNUM_UP') {
 }
 
 // =========================================================================
+// ANTI-TETHERING: PEMETAAN PROTEKSI PER PROFIL & GLOBAL
+// =========================================================================
+
+// Batas perangkat efektif. Jika proteksi anti-tethering profil aktif,
+// koneksi dibatasi 1 perangkat (shared-users = 1) agar hotspot tidak bisa
+// dibagikan ke perangkat lain. Jika nonaktif, pakai nilai shared_users.
+function hitungSharedUsersEfektif(profil) {
+  const sharedDiminta = Math.max(1, parseInt(profil?.shared_users, 10) || 1);
+  const proteksiAktif = profil?.anti_tethering !== false;
+  return proteksiAktif ? 1 : sharedDiminta;
+}
+
+const KOMENTAR_MANGLE_ANTI_TETHER = 'PANDAWA-ANTI-TETHERING';
+
+// Sinkronkan aturan firewall mangle sesuai status proteksi GLOBAL.
+// Aktif  -> pastikan aturan change-ttl ada
+// Nonaktif -> hapus semua aturan yang pernah dipasang
+async function sinkronAturanAntiTetheringGlobal(routerCfg, aktif, hotspotInterface) {
+  if (!routerCfg) return { ok: false, error: 'Router utama belum dikonfigurasi.' };
+
+  const cari = await mt.panggilRestMikrotik(
+    'GET',
+    `/ip/firewall/mangle?comment=${encodeURIComponent(KOMENTAR_MANGLE_ANTI_TETHER)}`,
+    null,
+    routerCfg
+  );
+
+  if (!cari.ok) {
+    return {
+      ok: false,
+      aksi: 'gagal-baca',
+      error: cari.error || 'Gagal membaca aturan mangle dari router.',
+    };
+  }
+
+  const aturanAda = Array.isArray(cari.data) ? cari.data : [];
+
+  if (!aktif) {
+    let dihapus = 0;
+    let simulasi = false;
+    for (const aturan of aturanAda) {
+      const id = aturan['.id'];
+      if (!id) continue;
+      const hasil = await mt.panggilRestMikrotik(
+        'DELETE',
+        `/ip/firewall/mangle/${encodeURIComponent(id)}`,
+        null,
+        routerCfg
+      );
+      if (hasil.ok) {
+        dihapus++;
+        if (hasil.simulated) simulasi = true;
+      }
+    }
+    return { ok: true, aksi: 'dihapus', jumlah: dihapus, simulasi };
+  }
+
+  if (aturanAda.length > 0) {
+    return { ok: true, aksi: 'sudah-ada', jumlah: aturanAda.length };
+  }
+
+  if (!hotspotInterface) {
+    return { ok: false, error: 'Interface hotspot belum diisi sehingga aturan tidak bisa dipasang.' };
+  }
+
+  const pasang = await mt.panggilRestMikrotik(
+    'PUT',
+    '/ip/firewall/mangle',
+    {
+      chain: 'postrouting',
+      'out-interface': hotspotInterface,
+      action: 'change-ttl',
+      'new-ttl': 'set:1',
+      passthrough: 'yes',
+      comment: KOMENTAR_MANGLE_ANTI_TETHER,
+    },
+    routerCfg
+  );
+
+  if (!pasang.ok) return { ok: false, error: pasang.error || 'Gagal memasang aturan mangle.' };
+  return { ok: true, aksi: 'dipasang', jumlah: 1, simulasi: Boolean(pasang.simulated) };
+}
+
+// =========================================================================
 // 2. SINKRONISASI COUNTDOWN VOUCHER (ANTI-BUG FORMAT TANGGAL ROS 7)
 // =========================================================================
 async function syncHotspotCountdown(tenantId = 1) {
@@ -226,8 +310,13 @@ router.post('/profiles', requireAuth, async (req, res) => {
 
     const cleanProfile = String(nama_profil).trim().replace(/\s+/g, '-');
     const rate = String(rate_limit || '2M/3M').trim();
-    const shared = Math.max(1, parseInt(shared_users, 10) || 1);
+    const sharedDiminta = Math.max(1, parseInt(shared_users, 10) || 1);
     const durasi = Math.max(1, parseInt(durasi_menit, 10) || 60);
+    const proteksiAktif = anti_tethering !== false;
+    const sharedEfektif = hitungSharedUsersEfektif({
+      shared_users: sharedDiminta,
+      anti_tethering: proteksiAktif,
+    });
     const routerCfg = await getRouterUtama(req.user.tenant_id);
 
     // Push profil ke /ip/hotspot/user/profile via REST API
@@ -241,7 +330,7 @@ router.post('/profiles', requireAuth, async (req, res) => {
     const payload = {
       name: cleanProfile,
       'rate-limit': rate,
-      'shared-users': String(shared),
+      'shared-users': String(sharedEfektif),
       'mac-cookie-timeout': `${durasi}m`,
       'keepalive-timeout': '00:02:00',
     };
@@ -269,15 +358,26 @@ router.post('/profiles', requireAuth, async (req, res) => {
         nama_tampil.trim(),
         durasi,
         rate,
-        shared,
+        sharedDiminta,
         Number(harga_jual) || 0,
         Number(komisi_mitra) || 0,
-        anti_tethering !== false,
+        proteksiAktif,
         Boolean(syncRes && syncRes.ok && !syncRes.simulated),
       ]
     );
 
-    res.json({ ok: true, data: insert.rows[0], mikrotik: syncRes });
+    res.json({
+      ok: true,
+      data: insert.rows[0],
+      mikrotik: syncRes,
+      antiTethering: {
+        aktif: proteksiAktif,
+        sharedUsersRouter: sharedEfektif,
+        keterangan: proteksiAktif
+          ? 'Anti-tethering aktif: shared-users dipaksa 1 di router.'
+          : `Anti-tethering nonaktif: shared-users mengikuti ${sharedEfektif} perangkat.`,
+      },
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -601,6 +701,9 @@ router.get('/settings', requireAuth, async (req, res) => {
 router.put('/settings', requireAuth, async (req, res) => {
   try {
     const s = req.body;
+    const proteksiGlobalAktif = Boolean(s.anti_tethering_ttl);
+    const interfaceHotspot = s.hotspot_interface || 'bridge-hotspot';
+
     await db.query(
       `INSERT INTO hotspot_settings (
         tenant_id, auth_mode, radius_server_ip, radius_secret, radius_auth_port, radius_acct_port,
@@ -630,9 +733,9 @@ router.put('/settings', requireAuth, async (req, res) => {
         s.radius_secret || '',
         Number(s.radius_auth_port) || 1812,
         Number(s.radius_acct_port) || 1813,
-        s.hotspot_interface || 'bridge-hotspot',
+        interfaceHotspot,
         s.hotspot_dns_name || 'pandawa.net',
-        Boolean(s.anti_tethering_ttl),
+        proteksiGlobalAktif,
         s.portal_brand_name || 'PANDAWA HOTSPOT',
         s.portal_tagline || '',
         s.portal_wa_admin || '',
@@ -644,32 +747,34 @@ router.put('/settings', requireAuth, async (req, res) => {
 
     const routerCfg = await getRouterUtama(req.user.tenant_id);
 
-    // Push aturan Anti-Tethering (Change TTL = 1) di Firewall Mangle jika diaktifkan
-    if (s.anti_tethering_ttl && s.hotspot_interface) {
-      const mangleFind = await mt.panggilRestMikrotik(
-        'GET',
-        '/ip/firewall/mangle?comment=PANDAWA-ANTI-TETHERING',
-        null,
-        routerCfg
-      );
-      if (mangleFind.ok && Array.isArray(mangleFind.data) && mangleFind.data.length === 0) {
-        await mt.panggilRestMikrotik(
-          'PUT',
-          '/ip/firewall/mangle',
-          {
-            chain: 'postrouting',
-            'out-interface': s.hotspot_interface,
-            action: 'change-ttl',
-            'new-ttl': 'set:1',
-            passthrough: 'yes',
-            comment: 'PANDAWA-ANTI-TETHERING',
-          },
-          routerCfg
-        );
-      }
+    // Terapkan atau hapus aturan Anti-Tethering sesuai status terbaru.
+    // Saat dinonaktifkan, aturan mangle lama ikut dibersihkan dari router.
+    let hasilMangle = { ok: true, aksi: 'tidak-berubah' };
+    if (routerCfg) {
+      hasilMangle = await sinkronAturanAntiTetheringGlobal(routerCfg, proteksiGlobalAktif, interfaceHotspot);
     }
 
-    res.json({ ok: true, message: 'Pengaturan Hotspot & Portal berhasil disimpan.' });
+    const pesanMangle = hasilMangle.simulasi
+      ? ' Mode uji coba aktif (MT_WRITE_ENABLED=false): aturan router hanya disimulasikan, tidak diubah.'
+      : hasilMangle.aksi === 'dipasang'
+      ? ' Aturan anti-tethering dipasang di router.'
+      : hasilMangle.aksi === 'dihapus'
+      ? ` Aturan anti-tethering dihapus dari router (${hasilMangle.jumlah || 0} aturan).`
+      : hasilMangle.aksi === 'sudah-ada'
+      ? ' Aturan anti-tethering sudah terpasang di router.'
+      : hasilMangle.ok
+      ? ''
+      : ` Catatan: ${hasilMangle.error}`;
+
+    res.json({
+      ok: true,
+      message: `Pengaturan Hotspot & Portal berhasil disimpan.${pesanMangle}`,
+      antiTethering: {
+        globalAktif: proteksiGlobalAktif,
+        interface: interfaceHotspot,
+        ...hasilMangle,
+      },
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }

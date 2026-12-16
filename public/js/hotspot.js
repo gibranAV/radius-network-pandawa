@@ -299,11 +299,15 @@ function openHsProfileForm() {
           </div>
           <div class="col-6 col-md-3">
             <label class="form-label small fw-600">Maksimal Perangkat</label>
-            <input type="number" id="hsp-shared" class="form-control mono-num" value="1" min="1" max="10">
+            <input type="number" id="hsp-shared" class="form-control mono-num" value="1" min="1" max="10"
+              oninput="perbaruiInfoTethering()">
+            <div class="form-text small text-muted-custom" id="hsp-shared-info" style="font-size:0.7rem;">
+              Dipaksa 1 karena anti-tethering aktif.
+            </div>
           </div>
           <div class="col-6 col-md-3 d-flex align-items-end">
             <div class="form-check mb-2">
-              <input class="form-check-input" type="checkbox" id="hsp-tether" checked>
+              <input class="form-check-input" type="checkbox" id="hsp-tether" checked onchange="perbaruiInfoTethering()">
               <label class="form-check-label small fw-600" for="hsp-tether">Kunci Anti-Tethering</label>
             </div>
           </div>
@@ -314,6 +318,25 @@ function openHsProfileForm() {
         </div>
       </form>
     </div>`;
+}
+
+// Info dinamis: jelaskan pengaruh anti-tethering terhadap batas perangkat
+function perbaruiInfoTethering() {
+  const el = document.getElementById("hsp-shared-info");
+  const cek = document.getElementById("hsp-tether");
+  const shared = document.getElementById("hsp-shared");
+  if (!el) return;
+
+  const aktif = cek ? cek.checked : true;
+  const nilai = shared ? Math.max(1, parseInt(shared.value, 10) || 1) : 1;
+
+  if (aktif) {
+    el.textContent = `Dipaksa 1 perangkat karena anti-tethering aktif (nilai ${nilai} diabaikan).`;
+    el.classList.add("text-warning");
+  } else {
+    el.textContent = `Anti-tethering nonaktif: hingga ${nilai} perangkat boleh terhubung.`;
+    el.classList.remove("text-warning");
+  }
 }
 
 async function submitHsProfile(e) {
@@ -336,6 +359,9 @@ async function submitHsProfile(e) {
   if (!res.ok) {
     alert(res.error || "Gagal menyimpan profil paket.");
     return;
+  }
+  if (res.antiTethering && res.antiTethering.keterangan) {
+    showToast(res.antiTethering.keterangan, "success");
   }
   tutupHsInlineForm();
   await loadHsProfiles();
