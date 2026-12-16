@@ -1,6 +1,7 @@
 /* File: public/style.css */
 
 :root {
+  color-scheme: light;
   --bg-canvas: #f4f7fb;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
@@ -20,6 +21,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-canvas: #0b1120;
   --bg-surface: #111827;
   --bg-subtle: #1e293b;
@@ -35,6 +37,40 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* ============================================================
+   TRANSISI TEMA
+   Transisi warna hanya diaktifkan sesaat ketika tombol tema ditekan
+   (kelas .theme-transition pada <html>) agar tidak membebani
+   rendering sehari-hari, namun perpindahan terasa halus.
+   ============================================================ */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    fill 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition-delay: 0s !important;
+}
+
+/* Jangan menunda animasi transform/opacity milik komponen interaktif */
+html.theme-transition .modal,
+html.theme-transition .fade,
+html.theme-transition .collapsing {
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Cegah kedipan peta & kanvas saat tema berganti */
+html.theme-transition .maplibregl-map,
+html.theme-transition canvas {
+  transition: none !important;
 }
 
 html,
@@ -56,9 +92,6 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-main);
   margin: 0;
-  transition:
-    background-color 0.25s ease,
-    color 0.25s ease;
 }
 
 .fw-600 {
@@ -1801,8 +1834,8 @@ body {
 }
 
 [data-theme="dark"] .psb-unified-form .form-control::placeholder {
-  color: #64748b !important;
-  opacity: 0.95 !important;
+  color: #94a3b8 !important;
+  opacity: 0.85 !important;
 }
 
 .psb-unified-form .psb-input-group:focus-within .input-group-text {
@@ -2273,6 +2306,58 @@ body {
 .form-select-sm {
   padding: 0.42rem 0.75rem;
   font-size: 0.83rem;
+}
+
+/* ================= PLACEHOLDER INPUT (SEMUA TEMA) ================= */
+/* Tanpa aturan ini, placeholder memakai bawaan Bootstrap yang abu gelap
+   dan tidak terbaca pada latar input gelap. */
+.form-control::placeholder,
+.form-select::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 0.75 !important;
+}
+
+[data-theme="dark"] .form-control::placeholder,
+[data-theme="dark"] .form-select::placeholder,
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 0.85 !important;
+}
+
+/* Nilai yang sudah diketik tetap memakai warna teks utama */
+.form-control,
+.form-select,
+input,
+textarea,
+select {
+  color: var(--text-main);
+}
+
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+  color: #f1f5f9;
+  background-color: var(--bg-input);
+}
+
+/* Ikon kalender/clock pada input tanggal ikut menyesuaikan tema */
+[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="month"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+/* Warna kursor teks agar terlihat pada latar gelap */
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] input,
+[data-theme="dark"] textarea {
+  caret-color: #f1f5f9;
 }
 
 /* ================= TOOLBAR TABEL (SHOW ENTRI & FILTER) ================= */

@@ -5,6 +5,18 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <script>
+        // Terapkan tema sebelum halaman digambar untuk mencegah kedipan
+        // (flash) saat memuat ulang dalam mode gelap.
+        (function () {
+            try {
+                var t = localStorage.getItem("pandawa_theme") || "light";
+                document.documentElement.setAttribute("data-theme", t);
+            } catch (e) {
+                document.documentElement.setAttribute("data-theme", "light");
+            }
+        })();
+    </script>
     <title>Pandawa Network — Executive ISP & Radius Suite</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

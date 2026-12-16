@@ -318,10 +318,20 @@ function initTheme() {
   document.getElementById("btn-theme-toggle").addEventListener("click", () => {
     const cur = document.documentElement.getAttribute("data-theme");
     const next = cur === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
+
+    // Aktifkan transisi warna sesaat agar perpindahan tema halus tanpa kedipan
+    const root = document.documentElement;
+    root.classList.add("theme-transition");
+    root.setAttribute("data-theme", next);
     localStorage.setItem("pandawa_theme", next);
     updateThemeIcon(next);
-    // Kelas logo-gelap/logo-terang tetap berlaku; CSS memilih filter sesuai tema aktif
+
+    // Lepas kelas transisi setelah animasi selesai
+    if (root._themeTransitionTimer) clearTimeout(root._themeTransitionTimer);
+    root._themeTransitionTimer = setTimeout(() => {
+      root.classList.remove("theme-transition");
+      root._themeTransitionTimer = null;
+    }, 360);
   });
 
   const btnFs = document.getElementById("btn-fullscreen");
