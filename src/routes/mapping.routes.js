@@ -3,10 +3,12 @@ const express = require("express");
 const db = require("../config/db");
 const mt = require("../services/mikrotik.service");
 const { requireAuth } = require("../middlewares/auth");
+const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requirePermission("sec-mapping", "sec-infra"));
 
 function parseLatLng(koordRaw, latCol, lngCol) {
   let lat = latCol !== null && latCol !== undefined && latCol !== "" ? Number(latCol) : NaN;

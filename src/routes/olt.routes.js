@@ -2,11 +2,13 @@
 const express = require("express");
 const db = require("../config/db");
 const { requireAuth, requireRole } = require("../middlewares/auth");
+const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 const oltSvc = require("../services/oltGateway.service");
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requirePermission("sec-olt"));
 
 // ================= 1. LIST MULTI-OLT & RINGKASAN KPI OPTIK =================
 router.get("/", async (req, res) => {

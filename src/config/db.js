@@ -24,8 +24,38 @@ async function getClient() {
   return pool.connect();
 }
 
+/**
+ * Menjalankan beberapa operasi database dalam satu transaksi.
+ * Jika callback melempar error, seluruh perubahan dibatalkan (ROLLBACK).
+ *
+ * Penting: JANGAN melakukan panggilan jaringan (MikroTik, HTTP, WhatsApp)
+ * di dalam callback ini, karena akan menahan koneksi & lock database
+ * selama timeout jaringan. Lakukan sync eksternal SETELAH transaksi selesai.
+ *
+ * @param {(client: import('pg').PoolClient) => Promise<any>} callback
+ */
+async function withTransaction(callback) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const hasil = await callback(client);
+    await client.query("COMMIT");
+    return hasil;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackErr) {
+      console.error("[DB] Gagal rollback:", rollbackErr.message);
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   pool,
   query,
   getClient,
+  withTransaction,
 };

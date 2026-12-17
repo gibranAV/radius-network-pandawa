@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
@@ -280,7 +281,7 @@ async function syncHotspotCountdown(tenantId = 1) {
 // =========================================================================
 // 3. ENDPOINT PROFIL PAKET VOUCHER
 // =========================================================================
-router.get('/profiles', requireAuth, async (req, res) => {
+router.get('/profiles', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const result = await db.query(
       'SELECT * FROM hotspot_profiles WHERE tenant_id = $1 ORDER BY harga_jual ASC, id ASC',
@@ -292,7 +293,7 @@ router.get('/profiles', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/profiles', requireAuth, async (req, res) => {
+router.post('/profiles', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const {
       nama_profil,
@@ -384,7 +385,7 @@ router.post('/profiles', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/profiles/:id', requireAuth, async (req, res) => {
+router.delete('/profiles/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const existing = await db.query('SELECT * FROM hotspot_profiles WHERE id = $1 AND tenant_id = $2', [
       req.params.id,
@@ -421,7 +422,7 @@ router.delete('/profiles/:id', requireAuth, async (req, res) => {
 // =========================================================================
 // 4. ENDPOINT GENERATOR & DAFTAR VOUCHER
 // =========================================================================
-router.get('/vouchers', requireAuth, async (req, res) => {
+router.get('/vouchers', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     await syncHotspotCountdown(req.user.tenant_id);
 
@@ -451,7 +452,7 @@ router.get('/vouchers', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/vouchers/generate', requireAuth, async (req, res) => {
+router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const {
       profile_id,
@@ -551,7 +552,7 @@ router.post('/vouchers/generate', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/vouchers/:id', requireAuth, async (req, res) => {
+router.delete('/vouchers/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const vRes = await db.query('SELECT * FROM hotspot_vouchers WHERE id = $1 AND tenant_id = $2', [
       req.params.id,
@@ -582,7 +583,7 @@ router.delete('/vouchers/:id', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/vouchers/batch/:batchKode', requireAuth, async (req, res) => {
+router.delete('/vouchers/batch/:batchKode', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const vRes = await db.query('SELECT username FROM hotspot_vouchers WHERE batch_kode = $1 AND tenant_id = $2', [
       req.params.batchKode,
@@ -615,7 +616,7 @@ router.delete('/vouchers/batch/:batchKode', requireAuth, async (req, res) => {
 // =========================================================================
 // 5. ENDPOINT KEUANGAN KHUSUS HOTSPOT (TERPISAH DARI KAS BILLING)
 // =========================================================================
-router.get('/cashflow', requireAuth, async (req, res) => {
+router.get('/cashflow', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const { bulan } = req.query;
     const params = [req.user.tenant_id];
@@ -644,7 +645,7 @@ router.get('/cashflow', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/cashflow', requireAuth, async (req, res) => {
+router.post('/cashflow', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const { tanggal, jenis, kategori, nominal, metode_bayar, mitra_agen, batch_referensi, keterangan, pic_admin } = req.body;
     const kodeTrx = `HS-${jenis === 'MASUK' ? 'IN' : 'OUT'}-${Date.now().toString().slice(-6)}`;
@@ -672,7 +673,7 @@ router.post('/cashflow', requireAuth, async (req, res) => {
   }
 });
 
-router.delete('/cashflow/:id', requireAuth, async (req, res) => {
+router.delete('/cashflow/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     await db.query('DELETE FROM hotspot_cashflow WHERE id = $1 AND tenant_id = $2', [
       req.params.id,
@@ -687,7 +688,7 @@ router.delete('/cashflow/:id', requireAuth, async (req, res) => {
 // =========================================================================
 // 6. ENDPOINT PENGATURAN RADIUS, ANTI-TETHERING & TEMA PORTAL
 // =========================================================================
-router.get('/settings', requireAuth, async (req, res) => {
+router.get('/settings', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     await db.query('INSERT INTO hotspot_settings (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING', [
       req.user.tenant_id,
@@ -699,7 +700,7 @@ router.get('/settings', requireAuth, async (req, res) => {
   }
 });
 
-router.put('/settings', requireAuth, async (req, res) => {
+router.put('/settings', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
     const s = req.body;
     const proteksiGlobalAktif = Boolean(s.anti_tethering_ttl);

@@ -4,10 +4,12 @@ const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { getBranding } = require('../services/tenant.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requirePermission('sec-psb', 'sec-pelanggan'));
 
 // Helper: Ambil konfigurasi router NAS milik pelanggan (atau router primary jika belum diset)
 async function getRouterConfigForPsb(tenantId, routerId = null) {

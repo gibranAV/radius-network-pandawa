@@ -5,10 +5,12 @@ const mt = require('../services/mikrotik.service');
 const { getBranding } = require('../services/tenant.service');
 const { ensureBillingSchema, getTodayWibIso } = require('../services/cron.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requirePermission('sec-pelanggan', 'sec-psb'));
 
 async function getRouterConfigForPelanggan(tenantId, routerId = null) {
   if (routerId) {
@@ -196,7 +198,10 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
     const pppoe_pass = String(req.body.pppoe_pass || `${suffixIsp}2026`).trim();
     const latLng = parseLatLngFromBody(req.body);
 
-    const insert = await db.query(
+    // Simpan pelanggan + tagihan awal dalam SATU transaksi agar tidak ada
+    // data separuh jadi bila salah satu insert gagal.
+    const { newPelanggan } = await db.withTransaction(async (client) => {
+      const insert = await client.query(
       `INSERT INTO pelanggan (
         tenant_id, router_id, id_psb, kode_pelanggan, kriteria, nama_ktp, no_hp,
         alamat, alamat_jalan, deskripsi_alamat, desa_kelurahan, kecamatan,
@@ -245,37 +250,42 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
       ]
     );
 
-    const newPelanggan = insert.rows[0];
+      const created = insert.rows[0];
 
-    const periode = String(tgl_pasang).slice(0, 7) || getTodayWibIso().slice(0, 7);
-    const namaPaketLower = String(paket.nama_paket || paket.nama || '').toLowerCase();
-    const hargaPaket = namaPaketLower.includes('isolir') ? 0 : Number(paket.harga || paket.harga_paket || 0);
-    const totalTagihan = Math.max(0, hargaPaket - diskon);
-    const noInvoice = `INV-${periode.replace('-', '')}-${String(newPelanggan.id).padStart(4, '0')}`;
-    const tglFixedInit = Math.min(28, Math.max(1, tgl_jatuh_tempo || 10));
+      const periode = String(tgl_pasang).slice(0, 7) || getTodayWibIso().slice(0, 7);
+      const namaPaketLower = String(paket.nama_paket || paket.nama || '').toLowerCase();
+      const hargaPaket = namaPaketLower.includes('isolir') ? 0 : Number(paket.harga || paket.harga_paket || 0);
+      const totalTagihan = Math.max(0, hargaPaket - diskon);
+      const noInvoice = `INV-${periode.replace('-', '')}-${String(created.id).padStart(4, '0')}`;
+      const tglFixedInit = Math.min(28, Math.max(1, tgl_jatuh_tempo || 10));
 
-    // Klien Freedom gratis: tidak dibuatkan baris tagihan
-    if (kriteria.trim().toLowerCase() !== 'freedom') {
-      await db.query(
-        `INSERT INTO billing_pelanggan (
-        tenant_id, no_invoice, pelanggan_id, periode, nominal, diskon, total_tagihan,
-        jatuh_tempo, status_bayar, tipe_billing, tgl_fixed, tgl_anniversary,
-        jatuh_tempo_confirmed, updated_at_ms, last_trx_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, 'Belum Bayar', 'Anniversary Billing', $8, NULL, FALSE, $9, '')`,
-        [
-          tenantId,
-          noInvoice,
-          newPelanggan.id,
-          periode,
-          hargaPaket,
-          diskon,
-          totalTagihan,
-          tglFixedInit,
-          String(Date.now()),
-        ]
-      );
-    }
+      // Klien Freedom gratis: tidak dibuatkan baris tagihan
+      if (kriteria.trim().toLowerCase() !== 'freedom') {
+        await client.query(
+          `INSERT INTO billing_pelanggan (
+          tenant_id, no_invoice, pelanggan_id, periode, nominal, diskon, total_tagihan,
+          jatuh_tempo, status_bayar, tipe_billing, tgl_fixed, tgl_anniversary,
+          jatuh_tempo_confirmed, updated_at_ms, last_trx_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, 'Belum Bayar', 'Anniversary Billing', $8, NULL, FALSE, $9, '')`,
+          [
+            tenantId,
+            noInvoice,
+            created.id,
+            periode,
+            hargaPaket,
+            diskon,
+            totalTagihan,
+            tglFixedInit,
+            String(Date.now()),
+          ]
+        );
+      }
 
+      return { newPelanggan: created };
+    });
+
+    // Sinkron MikroTik dilakukan SETELAH transaksi commit, agar koneksi
+    // database tidak tertahan selama menunggu respons router.
     const mtSync = await mt.syncPelangganKeMikrotik(
       {
         ...newPelanggan,

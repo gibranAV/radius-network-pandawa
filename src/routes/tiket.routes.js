@@ -3,6 +3,7 @@ const express = require('express');
 const crypto = require('crypto');
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const { buatPembatasLaju } = require('../middlewares/rateLimit');
 
@@ -270,6 +271,7 @@ router.post('/public/psb/:token', batasPublikPost, async (req, res) => {
 // B. ENDPOINT ADMIN (WAJIB LOGIN)
 // =========================================================================
 router.use(requireAuth);
+router.use(requirePermission('sec-ticketing'));
 
 // --- 1. TIKET PSB (Hanya tampilkan yang sudah diisi & dikirim klien) ---
 router.get('/psb', async (req, res) => {

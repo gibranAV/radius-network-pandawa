@@ -3,11 +3,13 @@ const router = express.Router();
 const db = require("../config/db");
 const waGateway = require("../services/waGateway.service");
 const { requireAuth, requireRole } = require("../middlewares/auth");
+const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 
 // Seluruh endpoint broadcast wajib login. Pengelolaan gateway & template
 // dibatasi untuk Super Admin agar token WA tidak dapat diubah pihak lain.
 router.use(requireAuth);
+router.use(requirePermission("sec-broadcast"));
 router.use(requireRole("Super Admin", "Admin Billing"));
 
 // Samarkan token agar tidak pernah dikirim mentah ke browser

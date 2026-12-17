@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
@@ -26,7 +27,7 @@ async function ensurePrimaryRouterSeed(tenantId = 1) {
   }
 }
 
-router.get('/routers', requireAuth, async (req, res) => {
+router.get('/routers', requireAuth, requirePermission('sec-mikrotik', 'sec-dashboard'), async (req, res) => {
   try {
     const result = await db.query(
       `SELECT id, nama_router, host_url, api_user, isolir_profile, is_primary, sync_enabled, created_at,
@@ -42,7 +43,7 @@ router.get('/routers', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/routers', requireAuth, requireRole('Super Admin'), async (req, res) => {
+router.post('/routers', requireAuth, requirePermission('sec-mikrotik'), requireRole('Super Admin'), async (req, res) => {
   try {
     const { nama_router, host_url, api_user, api_pass, isolir_profile, is_primary, sync_enabled } = req.body;
     const hostClean = mt.normalisasiUrlRestMikrotik(host_url);
@@ -79,7 +80,7 @@ router.post('/routers', requireAuth, requireRole('Super Admin'), async (req, res
   }
 });
 
-router.put('/routers/:id', requireAuth, requireRole('Super Admin'), async (req, res) => {
+router.put('/routers/:id', requireAuth, requirePermission('sec-mikrotik'), requireRole('Super Admin'), async (req, res) => {
   try {
     const routerId = Number(req.params.id);
     const { nama_router, host_url, api_user, api_pass, isolir_profile, is_primary, sync_enabled } = req.body;
@@ -124,7 +125,7 @@ router.put('/routers/:id', requireAuth, requireRole('Super Admin'), async (req, 
   }
 });
 
-router.delete('/routers/:id', requireAuth, requireRole('Super Admin'), async (req, res) => {
+router.delete('/routers/:id', requireAuth, requirePermission('sec-mikrotik'), requireRole('Super Admin'), async (req, res) => {
   try {
     const routerId = Number(req.params.id);
     const used = await db.query('SELECT COUNT(*)::int AS total FROM pelanggan WHERE router_id = $1', [routerId]);
@@ -142,7 +143,7 @@ router.delete('/routers/:id', requireAuth, requireRole('Super Admin'), async (re
   }
 });
 
-router.get('/dashboard', requireAuth, async (req, res) => {
+router.get('/dashboard', requireAuth, requirePermission('sec-mikrotik', 'sec-dashboard'), async (req, res) => {
   try {
     const routerId = req.query.router_id ? Number(req.query.router_id) : null;
     const query = routerId

@@ -11,10 +11,12 @@ const {
   prosesAutoIsolirHarian,
 } = require('../services/cron.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requirePermission('sec-billing', 'sec-keuangan'));
 
 function extractNamaPelanggan(pl) {
   if (!pl || typeof pl !== 'object') return '-';

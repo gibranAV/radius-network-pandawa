@@ -4,10 +4,15 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
+
+// Paket/infra dipakai lintas menu (PSB, billing, mapping), jadi izinkan
+// salah satu menu terkait. Otorisasi tulis tetap dibatasi requireRole.
+router.use(requirePermission('sec-paket', 'sec-infra', 'sec-psb', 'sec-pelanggan', 'sec-billing', 'sec-mapping', 'sec-keuangan'));
 
 async function broadcastPaketKeSemuaRouter(tenantId, namaPaket, rateLimit) {
   const routersRes = await db.query(
