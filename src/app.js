@@ -61,6 +61,7 @@ const { ensureBroadcastTablesAndSeed } = require("./services/waGateway.service")
 const { ensureOltTables } = require("./services/oltGateway.service");
 const settingsRoutes = require("./routes/settings.routes");
 const notifikasiRoutes = require("./routes/notifikasi.routes");
+const dashboardRoutes = require("./routes/dashboard.routes");
 const { ensureTenantSchema } = require("./services/tenant.service");
 
 const app = express();
@@ -98,6 +99,7 @@ app.use("/api/hotspot", hotspotRoutes);
 app.use("/api/tiket", tiketRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/notifikasi", notifikasiRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 // 404 untuk endpoint API yang tidak dikenal
 app.use("/api", (req, res) => {
