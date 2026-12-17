@@ -33,6 +33,10 @@ desktop.ini
 public/*.bak
 public/js/*.bak
 
+# Arsip backup lokal (tidak untuk repo)
+arsip-backup/
+backup/
+
 # Catatan & Draft Pribadi
 catatan*.md
 draft*.md

@@ -31,13 +31,96 @@ async function ensureDefaultSuperAdmin() {
   }
 }
 
+// ============================================================
+// RATE LIMIT LOGIN (anti brute force)
+// Menyimpan kegagalan per kombinasi username + IP di memori.
+// 5 kegagalan dalam 15 menit -> dikunci 15 menit.
+// ============================================================
+const BATAS_GAGAL_LOGIN = 5;
+const JENDELA_MS = 15 * 60 * 1000;
+const DURASI_KUNCI_MS = 15 * 60 * 1000;
+const catatanGagalLogin = new Map();
+
+function kunciLogin(username, ip) {
+  return `${String(username || "").toLowerCase()}|${ip || "-"}`;
+}
+
+function ambilIp(req) {
+  return (
+    (req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req.socket?.remoteAddress ||
+    "-"
+  );
+}
+
+function cekTerkunci(username, ip) {
+  const k = kunciLogin(username, ip);
+  const data = catatanGagalLogin.get(k);
+  if (!data) return { terkunci: false };
+
+  if (data.lockedUntil && Date.now() < data.lockedUntil) {
+    const sisaDetik = Math.ceil((data.lockedUntil - Date.now()) / 1000);
+    return { terkunci: true, sisaDetik };
+  }
+
+  // Bersihkan catatan kedaluwarsa
+  if (Date.now() - data.lastFailedAt > JENDELA_MS) {
+    catatanGagalLogin.delete(k);
+    return { terkunci: false };
+  }
+
+  return { terkunci: false, jumlah: data.jumlah };
+}
+
+function catatGagalLogin(username, ip) {
+  const k = kunciLogin(username, ip);
+  const sekarang = Date.now();
+  const data = catatanGagalLogin.get(k) || { jumlah: 0, lastFailedAt: sekarang, lockedUntil: 0 };
+
+  if (sekarang - data.lastFailedAt > JENDELA_MS) data.jumlah = 0;
+
+  data.jumlah += 1;
+  data.lastFailedAt = sekarang;
+
+  if (data.jumlah >= BATAS_GAGAL_LOGIN) {
+    data.lockedUntil = sekarang + DURASI_KUNCI_MS;
+  }
+
+  catatanGagalLogin.set(k, data);
+  return data;
+}
+
+function resetGagalLogin(username, ip) {
+  catatanGagalLogin.delete(kunciLogin(username, ip));
+}
+
+// Bersihkan entri lama secara berkala agar memori tidak menumpuk
+setInterval(() => {
+  const sekarang = Date.now();
+  for (const [k, v] of catatanGagalLogin.entries()) {
+    const masihTerkunci = v.lockedUntil && sekarang < v.lockedUntil;
+    const sudahLama = sekarang - v.lastFailedAt > JENDELA_MS;
+    if (!masihTerkunci && sudahLama) catatanGagalLogin.delete(k);
+  }
+}, 10 * 60 * 1000).unref?.();
+
 router.post('/login', async (req, res) => {
   try {
     const username = String(req.body.username || '').trim().toLowerCase();
     const password = String(req.body.password || '');
+    const ip = ambilIp(req);
 
     if (!username || !password) {
       return res.status(400).json({ ok: false, error: 'Username dan Password wajib diisi.' });
+    }
+
+    // Tolak lebih awal jika sedang terkunci
+    const statusKunci = cekTerkunci(username, ip);
+    if (statusKunci.terkunci) {
+      return res.status(429).json({
+        ok: false,
+        error: `Terlalu banyak percobaan gagal. Coba lagi dalam ${Math.ceil(statusKunci.sisaDetik / 60)} menit.`,
+      });
     }
 
     const result = await db.query(
@@ -49,6 +132,7 @@ router.post('/login', async (req, res) => {
     );
 
     if (result.rows.length === 0) {
+      catatGagalLogin(username, ip);
       return res.status(401).json({ ok: false, error: 'Username atau Password salah!' });
     }
 
@@ -59,8 +143,16 @@ router.post('/login', async (req, res) => {
 
     const validPass = await bcrypt.compare(password, user.password_hash);
     if (!validPass) {
-      return res.status(401).json({ ok: false, error: 'Username atau Password salah!' });
+      const data = catatGagalLogin(username, ip);
+      const sisa = Math.max(0, BATAS_GAGAL_LOGIN - data.jumlah);
+      const pesan =
+        data.lockedUntil && Date.now() < data.lockedUntil
+          ? 'Terlalu banyak percobaan gagal. Akun dikunci sementara 15 menit.'
+          : `Username atau Password salah!${sisa > 0 && sisa <= 2 ? ` Sisa ${sisa} percobaan sebelum dikunci.` : ''}`;
+      return res.status(401).json({ ok: false, error: pesan });
     }
+
+    resetGagalLogin(username, ip);
 
     const permissions = String(user.permissions || '')
       .split(',')
@@ -136,6 +228,44 @@ router.get('/me', requireAuth, async (req, res) => {
     });
   } catch (err) {
     res.json({ ok: true, user: req.user });
+  }
+});
+
+// PUT /api/auth/password - Ganti password akun sendiri
+router.put('/password', requireAuth, async (req, res) => {
+  try {
+    const passwordLama = String(req.body.password_lama || '');
+    const passwordBaru = String(req.body.password_baru || '');
+
+    if (!passwordLama || !passwordBaru) {
+      return res.status(400).json({ ok: false, error: 'Password lama dan password baru wajib diisi.' });
+    }
+    if (passwordBaru.length < 8) {
+      return res.status(400).json({ ok: false, error: 'Password baru minimal 8 karakter.' });
+    }
+    if (!/[A-Za-z]/.test(passwordBaru) || !/[0-9]/.test(passwordBaru)) {
+      return res.status(400).json({ ok: false, error: 'Password baru harus mengandung huruf dan angka.' });
+    }
+    if (passwordLama === passwordBaru) {
+      return res.status(400).json({ ok: false, error: 'Password baru harus berbeda dari password lama.' });
+    }
+
+    const cek = await db.query('SELECT password_hash FROM users WHERE id = $1 LIMIT 1', [req.user.id]);
+    if (cek.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Akun tidak ditemukan.' });
+    }
+
+    const cocok = await bcrypt.compare(passwordLama, cek.rows[0].password_hash);
+    if (!cocok) {
+      return res.status(401).json({ ok: false, error: 'Password lama salah.' });
+    }
+
+    const hashBaru = await bcrypt.hash(passwordBaru, 10);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hashBaru, req.user.id]);
+
+    res.json({ ok: true, message: 'Password berhasil diubah. Gunakan password baru pada login berikutnya.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Gagal mengubah password.' });
   }
 });
 

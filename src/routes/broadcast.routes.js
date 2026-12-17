@@ -2,6 +2,24 @@ const express = require("express");
 const router = express.Router();
 const db = require("../config/db");
 const waGateway = require("../services/waGateway.service");
+const { requireAuth, requireRole } = require("../middlewares/auth");
+
+// Seluruh endpoint broadcast wajib login. Pengelolaan gateway & template
+// dibatasi untuk Super Admin agar token WA tidak dapat diubah pihak lain.
+router.use(requireAuth);
+router.use(requireRole("Super Admin", "Admin Billing"));
+
+// Samarkan token agar tidak pernah dikirim mentah ke browser
+function samarkanToken(settings) {
+  if (!settings || typeof settings !== "object") return settings;
+  const salin = { ...settings };
+  if (salin.api_token) {
+    const t = String(salin.api_token);
+    salin.api_token = t.length <= 8 ? "********" : `${t.slice(0, 4)}${"*".repeat(Math.min(20, t.length - 8))}${t.slice(-4)}`;
+    salin.api_token_masked = true;
+  }
+  return salin;
+}
 
 // GET Semua Template
 router.get("/templates", async (req, res) => {
@@ -90,7 +108,7 @@ router.get("/status", async (req, res) => {
 
     res.json({
       ok: true,
-      settings,
+      settings: samarkanToken(settings),
       device,
       queue: qStats.rows[0],
       logs: recentLogs.rows,
@@ -101,11 +119,19 @@ router.get("/status", async (req, res) => {
 });
 
 // POST Simpan Pengaturan Gateway (Linked Device / Fonnte / Wablas / Manual)
-router.post("/settings", async (req, res) => {
+router.post("/settings", requireRole("Super Admin"), async (req, res) => {
   try {
     const { provider, api_url, api_token, delay_min, delay_max } = req.body;
     const minD = Math.max(2, parseInt(delay_min, 10) || 8);
     const maxD = Math.max(minD, parseInt(delay_max, 10) || 15);
+
+    // Jika token yang dikirim masih dalam bentuk tersamarkan (mengandung *),
+    // pertahankan token lama agar tidak rusak karena nilai masking.
+    let tokenFinal = String(api_token || "").trim();
+    if (tokenFinal.includes("*")) {
+      const lama = await db.query("SELECT api_token FROM wa_settings WHERE id = 1");
+      tokenFinal = lama.rows[0]?.api_token || "";
+    }
 
     await db.query(
       `UPDATE wa_settings
@@ -114,7 +140,7 @@ router.post("/settings", async (req, res) => {
       [
         String(provider || "LINKED_DEVICE").toUpperCase(),
         String(api_url || "").trim(),
-        String(api_token || "").trim(),
+        tokenFinal,
         minD,
         maxD,
       ]
@@ -125,14 +151,18 @@ router.post("/settings", async (req, res) => {
     }
 
     const updated = await waGateway.getWaSettings();
-    res.json({ ok: true, message: "Pengaturan WA Gateway berhasil disimpan.", settings: updated });
+    res.json({
+      ok: true,
+      message: "Pengaturan WA Gateway berhasil disimpan.",
+      settings: samarkanToken(updated),
+    });
   } catch (err) {
     res.status(500).json({ ok: false, message: err.message });
   }
 });
 
 // POST Hubungkan Linked Device (Generate QR)
-router.post("/device/connect", async (req, res) => {
+router.post("/device/connect", requireRole("Super Admin"), async (req, res) => {
   try {
     const state = await waGateway.connectLinkedDevice();
     res.json({ ok: true, device: state });
@@ -142,7 +172,7 @@ router.post("/device/connect", async (req, res) => {
 });
 
 // POST Putuskan Perangkat (Logout Baileys)
-router.post("/device/logout", async (req, res) => {
+router.post("/device/logout", requireRole("Super Admin"), async (req, res) => {
   try {
     const state = await waGateway.logoutLinkedDevice();
     res.json({ ok: true, message: "Perangkat WhatsApp berhasil diputuskan.", device: state });

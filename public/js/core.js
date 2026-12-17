@@ -305,6 +305,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("login-form").addEventListener("submit", handleLogin);
   document.getElementById("btn-logout").addEventListener("click", logout);
 
+  const btnPass = document.getElementById("btn-ganti-password");
+  if (btnPass) btnPass.addEventListener("click", bukaModalGantiPassword);
+
   if (authToken) {
     bootApp();
   }
@@ -521,6 +524,93 @@ function logout() {
   closeMobileSidebar();
   document.getElementById("app-view").classList.add("d-none");
   document.getElementById("login-view").classList.remove("d-none");
+}
+
+// ================= GANTI PASSWORD SENDIRI =================
+function bukaModalGantiPassword() {
+  const isi = `
+    <form id="form-ganti-password" onsubmit="event.preventDefault(); simpanPasswordBaru();">
+      <div class="mb-3">
+        <label class="form-label small fw-600">Password Lama <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <input type="password" id="pass-lama" class="form-control" autocomplete="current-password" required>
+          <button class="btn btn-subtle" type="button" onclick="toggleTampilPassword('pass-lama', this)">
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-600">Password Baru <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <input type="password" id="pass-baru" class="form-control" autocomplete="new-password"
+            placeholder="Minimal 8 karakter, kombinasi huruf dan angka" required>
+          <button class="btn btn-subtle" type="button" onclick="toggleTampilPassword('pass-baru', this)">
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-600">Ulangi Password Baru <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <input type="password" id="pass-ulang" class="form-control" autocomplete="new-password" required>
+          <button class="btn btn-subtle" type="button" onclick="toggleTampilPassword('pass-ulang', this)">
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+      </div>
+      <div class="alert alert-warning small">
+        <i class="bi bi-info-circle me-1"></i>
+        Setelah password diubah, gunakan password baru pada login berikutnya.
+      </div>
+      <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+        <button type="button" class="btn btn-subtle" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary-solid">
+          <i class="bi bi-check2-circle me-1"></i>Simpan Password
+        </button>
+      </div>
+    </form>`;
+
+  const titleEl = document.getElementById("universalModalTitle");
+  const bodyEl = document.getElementById("universalModalBody");
+  if (!titleEl || !bodyEl || typeof universalModal === "undefined" || !universalModal) {
+    return showToast("Form ganti password tidak tersedia.", "error");
+  }
+  titleEl.textContent = "Ganti Password";
+  bodyEl.innerHTML = isi;
+  universalModal.show();
+}
+
+function toggleTampilPassword(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const tampil = el.type === "password";
+  el.type = tampil ? "text" : "password";
+  const ikon = btn?.querySelector("i");
+  if (ikon) ikon.className = tampil ? "bi bi-eye-slash" : "bi bi-eye";
+}
+
+async function simpanPasswordBaru() {
+  const lama = document.getElementById("pass-lama")?.value || "";
+  const baru = document.getElementById("pass-baru")?.value || "";
+  const ulang = document.getElementById("pass-ulang")?.value || "";
+
+  if (!lama || !baru || !ulang) return showToast("Semua kolom wajib diisi.", "warning");
+  if (baru.length < 8) return showToast("Password baru minimal 8 karakter.", "warning");
+  if (!/[A-Za-z]/.test(baru) || !/[0-9]/.test(baru))
+    return showToast("Password baru harus mengandung huruf dan angka.", "warning");
+  if (baru !== ulang) return showToast("Konfirmasi password tidak sama.", "warning");
+  if (baru === lama) return showToast("Password baru harus berbeda dari password lama.", "warning");
+
+  try {
+    const res = await apiFetch("/api/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({ password_lama: lama, password_baru: baru }),
+    });
+    showToast(res.message || "Password berhasil diubah.");
+    document.getElementById("universalModal") && bootstrap.Modal.getInstance(document.getElementById("universalModal"))?.hide();
+  } catch (err) {
+    showToast(err.message || "Gagal mengubah password.", "error");
+  }
 }
 
 async function bootApp() {

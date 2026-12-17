@@ -322,7 +322,7 @@ function startCronJobs() {
     async () => {
       try {
         console.log('[Cron] Menjalankan sinkronisasi siklus billing & auto-isolir harian...');
-        const tenants = await db.query("SELECT id FROM tenants WHERE status = 'Aktif'");
+        const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
         for (const t of tenants.rows) {
           const res = await prosesAutoIsolirHarian(t.id);
           console.log(
