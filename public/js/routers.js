@@ -33,8 +33,24 @@ function renderRoutersTable() {
       .map((r) => {
         const safeJson = JSON.stringify(r).replace(/'/g, "&#39;");
         const isActive = r.sync_enabled !== false;
-        const badgeStatus = isActive ? "bg-success" : "bg-secondary";
-        const statusText = isActive ? "Aktif" : "Nonaktif";
+        const statusKoneksi = String(r.status_koneksi || "").toLowerCase();
+        const badgeStatus = isActive
+          ? statusKoneksi === "offline"
+            ? "bg-danger"
+            : statusKoneksi === "online"
+            ? "bg-success"
+            : "bg-secondary"
+          : "bg-secondary";
+        const statusText = isActive
+          ? statusKoneksi === "offline"
+            ? "Offline"
+            : statusKoneksi === "online"
+            ? "Online"
+            : "Belum Dicek"
+          : "Nonaktif";
+        const infoStatus = r.last_checked
+          ? `<div class="small text-muted-custom mt-1">Cek terakhir: ${new Date(r.last_checked).toLocaleString("id-ID")}${r.latency_ms ? " • " + r.latency_ms + " ms" : ""}</div>`
+          : "";
 
         return `
       <tr>
@@ -61,6 +77,7 @@ function renderRoutersTable() {
         </td>
         <td class="d-none d-lg-table-cell" data-label="Status">
           <span class="badge ${badgeStatus} rounded-pill">${statusText}</span>
+          ${infoStatus}
         </td>
         <td class="mob-card-actions text-end">
           <div class="mob-btn-group d-inline-flex justify-content-end gap-1">
@@ -305,8 +322,132 @@ async function periksaSelisihRouter() {
   }
 }
 
+// ============================================================
+// PEMANTAUAN OTOMATIS (status router & pelanggan offline)
+// ============================================================
+async function muatMonitoring() {
+  const info = document.getElementById("mon-info");
+  const cards = document.getElementById("mon-cards");
+  const eventsEl = document.getElementById("mon-events");
+  const offEl = document.getElementById("mon-offline-pelanggan");
+  if (!cards) return;
+
+  try {
+    const res = await apiFetch("/api/monitoring/status");
+    const d = res.data || {};
+    const routerList = Array.isArray(d.router) ? d.router : [];
+    const online = routerList.filter((r) => String(r.status_koneksi || "").toLowerCase() === "online").length;
+    const offline = routerList.filter((r) => String(r.status_koneksi || "").toLowerCase() === "offline").length;
+    const plg = d.pelanggan || {};
+
+    if (info) {
+      info.textContent =
+        `Diperiksa otomatis setiap ${d.interval_menit || 2} menit • batas offline pelanggan ${d.batas_offline_menit || 60} menit`;
+    }
+
+    cards.innerHTML = `
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Router Online</div>
+          <div class="fw-800 mono-num fs-5 text-emerald">${online}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Router Offline</div>
+          <div class="fw-800 mono-num fs-5 ${offline > 0 ? "text-rose" : "text-muted-custom"}">${offline}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Pelanggan Offline</div>
+          <div class="fw-800 mono-num fs-5 ${Number(plg.offline_sekarang || 0) > 0 ? "text-amber" : "text-muted-custom"}">${Number(plg.offline_sekarang || 0)}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Sudah Dilaporkan</div>
+          <div class="fw-800 mono-num fs-5 ${Number(plg.offline_dilaporkan || 0) > 0 ? "text-rose" : "text-muted-custom"}">${Number(plg.offline_dilaporkan || 0)}</div>
+        </div>
+      </div>`;
+
+    if (offEl) {
+      const list = Array.isArray(d.pelanggan_offline_list) ? d.pelanggan_offline_list : [];
+      if (list.length > 0) {
+        offEl.classList.remove("d-none");
+        offEl.innerHTML = `
+          <div class="small fw-800 text-uppercase text-muted-custom mb-1">
+            <i class="bi bi-wifi-off text-amber me-1"></i>Pelanggan Aktif yang Sedang Offline
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-modern align-middle mb-0">
+              <thead>
+                <tr>
+                  <th class="small">Nama</th>
+                  <th class="small">PPPoE</th>
+                  <th class="small">Offline Sejak</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list
+                  .map(
+                    (x) => `<tr>
+                      <td class="small">${escSelisih(x.nama_ktp || x.kode_pelanggan || "-")}</td>
+                      <td class="small mono-num">${escSelisih(x.pppoe_user || x.id_secret || "-")}</td>
+                      <td class="small mono-num text-amber">${x.offline_since ? new Date(x.offline_since).toLocaleString("id-ID") : "-"}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>`;
+      } else {
+        offEl.classList.add("d-none");
+        offEl.innerHTML = "";
+      }
+    }
+
+    if (eventsEl) {
+      const ev = Array.isArray(d.events) ? d.events : [];
+      if (ev.length === 0) {
+        eventsEl.innerHTML = `<div class="small text-muted-custom py-1">Belum ada kejadian tercatat.</div>`;
+      } else {
+        eventsEl.innerHTML = ev
+          .map((e) => {
+            const off = String(e.status || "").toLowerCase() === "offline";
+            return `<div class="d-flex align-items-start gap-2 p-2 rounded-3 border small">
+              <i class="bi ${off ? "bi-exclamation-triangle-fill text-danger" : "bi-check-circle-fill text-emerald"} mt-1"></i>
+              <div class="overflow-hidden">
+                <div class="fw-700">${escSelisih(e.nama || "-")} <span class="text-muted-custom">• ${e.jenis === "router" ? "Router" : "Pelanggan"}</span></div>
+                <div class="text-muted-custom">${escSelisih(e.detail || "-")}</div>
+                <div class="text-muted-custom mono-num" style="font-size:0.72rem;">${e.created_at ? new Date(e.created_at).toLocaleString("id-ID") : "-"}</div>
+              </div>
+            </div>`;
+          })
+          .join("");
+      }
+    }
+  } catch (err) {
+    if (info) info.textContent = "Gagal memuat status pemantauan: " + (err.message || "");
+  }
+}
+
+async function jalankanMonitoringSekarang() {
+  const btn = event?.target;
+  try {
+    const res = await apiFetch("/api/monitoring/jalankan", { method: "POST" });
+    showToast(res.message || "Pemantauan selesai.");
+    await muatMonitoring();
+    await loadRouters();
+  } catch (err) {
+    showToast(err.message || "Pemantauan gagal.", "error");
+  }
+}
+
 window.periksaSelisihRouter = periksaSelisihRouter;
 window.loadRouters = loadRouters;
 window.renderRoutersTable = renderRoutersTable;
 window.openRouterForm = openRouterForm;
 window.openRouterModal = openRouterForm;
+window.muatMonitoring = muatMonitoring;
+window.jalankanMonitoringSekarang = jalankanMonitoringSekarang;

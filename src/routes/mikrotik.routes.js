@@ -32,6 +32,7 @@ router.get('/routers', requireAuth, requirePermission('sec-mikrotik', 'sec-dashb
   try {
     const result = await db.query(
       `SELECT id, nama_router, host_url, api_user, isolir_profile, is_primary, sync_enabled, created_at,
+        status_koneksi, last_checked, latency_ms, last_error,
         (SELECT COUNT(*)::int FROM pelanggan pl WHERE pl.router_id = mikrotik_routers.id AND pl.status != 'Putus') AS jumlah_pelanggan
        FROM mikrotik_routers
        WHERE tenant_id = $1

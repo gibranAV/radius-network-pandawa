@@ -19,6 +19,31 @@
 
     <div id="selisih-router-container" class="d-none mb-3"></div>
 
+    <!-- Status Pemantauan Otomatis (terjadwal) -->
+    <div class="surface-card mb-3" id="monitoring-panel">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-primary-soft text-primary rounded-2 px-2 py-1"><i class="bi bi-activity"></i></span>
+                <div>
+                    <h6 class="fw-800 mb-0">Pemantauan Otomatis</h6>
+                    <small class="text-muted-custom" id="mon-info">Memuat status pemantauan...</small>
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-subtle" onclick="jalankanMonitoringSekarang()">
+                <i class="bi bi-play-fill me-1"></i>Pantau Sekarang
+            </button>
+        </div>
+
+        <div class="row g-2 mb-3" id="mon-cards"></div>
+
+        <div id="mon-offline-pelanggan" class="d-none"></div>
+
+        <div class="small fw-800 text-uppercase text-muted-custom mt-3 mb-1">
+            <i class="bi bi-clock-history me-1"></i>Riwayat Kejadian (25 terakhir)
+        </div>
+        <div id="mon-events" class="d-flex flex-column gap-1"></div>
+    </div>
+
     <div id="router-form-container"></div>
 
     <div class="surface-card">

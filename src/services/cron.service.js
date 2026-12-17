@@ -409,6 +409,24 @@ function startCronJobs() {
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pengingat WhatsApp aktif (tiap jam, jam kirim diatur di Pengaturan)');
+
+  // Pemantauan router & pelanggan offline (aktif, bukan pasif).
+  // Berjalan tiap 2 menit; gangguan terdeteksi walau tidak ada yang membuka
+  // dashboard. Interval bisa diatur lewat MONITOR_INTERVAL_MINUTES di .env.
+  const intervalMenit = Math.max(1, Number(process.env.MONITOR_INTERVAL_MINUTES || 2));
+  cron.schedule(
+    `*/${intervalMenit} * * * *`,
+    async () => {
+      try {
+        const { jalankanPemantauanSemua } = require('./monitoring.service');
+        await jalankanPemantauanSemua();
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron pemantauan router gagal');
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info({ intervalMenit }, 'Penjadwalan pemantauan router & pelanggan offline aktif');
 }
 
 module.exports = {

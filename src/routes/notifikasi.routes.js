@@ -173,25 +173,77 @@ router.get("/ringkasan", async (req, res) => {
       } catch (_) {}
     }
 
-    // 5. Status router
+    // 5. Status router — membaca status yang disimpan oleh pemantauan
+    // terjadwal (monitoring.service). Tidak lagi memanggil router live saat
+    // endpoint ini dipanggil, sehingga halaman tidak lambat dan status tetap
+    // terdeteksi walaupun tidak ada yang membuka dashboard.
     if (boleh("sec-mikrotik") || boleh("sec-dashboard")) {
       try {
         const r = await db.query(
-          "SELECT id, nama_router, host_url, api_user, api_pass, isolir_profile, sync_enabled FROM mikrotik_routers WHERE tenant_id = $1 ORDER BY is_primary DESC, id ASC LIMIT 1",
+          `SELECT id, nama_router, status_koneksi, last_checked, last_error
+             FROM mikrotik_routers
+            WHERE tenant_id = $1
+            ORDER BY is_primary DESC, id ASC`,
           [tenantId]
         );
-        if (r.rows.length > 0) {
-          const dash = await mt.getDashboardMikrotik(r.rows[0]).catch(() => null);
-          if (dash && (dash.status === "offline" || dash.ok === false)) {
-            notif.push({
-              jenis: "router",
-              tingkat: "tinggi",
-              judul: `Router ${r.rows[0].nama_router} tidak terjangkau`,
-              detail: dash.error || "Periksa koneksi dan kredensial REST API.",
-              tautan: "routers",
-              ikon: "bi-router-fill",
-            });
-          }
+        const offlineR = r.rows.filter((x) => String(x.status_koneksi || "").toLowerCase() === "offline");
+        if (offlineR.length > 0) {
+          const pertama = offlineR[0];
+          const kapan = pertama.last_checked
+            ? ` Terakhir dicek ${new Date(pertama.last_checked).toLocaleString("id-ID")}.`
+            : "";
+          notif.push({
+            jenis: "router",
+            tingkat: "tinggi",
+            judul:
+              offlineR.length === 1
+                ? `Router ${pertama.nama_router} tidak terjangkau`
+                : `${offlineR.length} router tidak terjangkau`,
+            detail:
+              (offlineR.length === 1
+                ? pertama.last_error || "Periksa koneksi dan kredensial REST API."
+                : offlineR.map((x) => x.nama_router).join(", ")) + kapan,
+            tautan: "routers",
+            ikon: "bi-router-fill",
+          });
+        }
+      } catch (_) {}
+    }
+
+    // 6. Pelanggan Aktif yang offline (terdeteksi oleh pemantauan terjadwal)
+    if (boleh("sec-pelanggan") || boleh("sec-mikrotik") || boleh("sec-dashboard")) {
+      try {
+        const r = await db.query(
+          `SELECT COUNT(*)::int AS n
+             FROM pelanggan
+            WHERE tenant_id = $1
+              AND offline_notified = TRUE
+              AND LOWER(COALESCE(NULLIF(status, ''), status_layanan, 'Aktif')) = 'aktif'`,
+          [tenantId]
+        );
+        const n = Number(r.rows[0]?.n || 0);
+        if (n > 0) {
+          const contoh = await db.query(
+            `SELECT nama_ktp, pppoe_user, id_secret, offline_since
+               FROM pelanggan
+              WHERE tenant_id = $1
+                AND offline_notified = TRUE
+                AND LOWER(COALESCE(NULLIF(status, ''), status_layanan, 'Aktif')) = 'aktif'
+              ORDER BY offline_since ASC
+              LIMIT 3`,
+            [tenantId]
+          );
+          const namaContoh = contoh.rows
+            .map((x) => x.nama_ktp || x.pppoe_user || x.id_secret || "-")
+            .join(", ");
+          notif.push({
+            jenis: "pelanggan",
+            tingkat: "tinggi",
+            judul: `${n} pelanggan aktif sedang offline`,
+            detail: `${namaContoh}${n > 3 ? ", dll." : ""} — tidak online melewati batas waktu.`,
+            tautan: "pelanggan",
+            ikon: "bi-wifi-off",
+          });
         }
       } catch (_) {}
     }

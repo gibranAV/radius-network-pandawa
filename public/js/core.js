@@ -525,6 +525,7 @@ async function navigateTo(page) {
 
     if (page === "dashboard" && typeof initDashboardPage === "function") await initDashboardPage();
     if (page === "routers" && typeof loadRouters === "function") await loadRouters();
+    if (page === "routers" && typeof muatMonitoring === "function") await muatMonitoring();
     if (page === "olt" && typeof initOltPage === "function") await initOltPage();
     if (page === "paket" && typeof loadPaket === "function") await loadPaket();
     if (page === "hotspot" && typeof initHotspotPage === "function") await initHotspotPage();

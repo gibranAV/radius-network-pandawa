@@ -62,6 +62,7 @@ const { ensureOltTables } = require("./services/oltGateway.service");
 const settingsRoutes = require("./routes/settings.routes");
 const notifikasiRoutes = require("./routes/notifikasi.routes");
 const dashboardRoutes = require("./routes/dashboard.routes");
+const monitoringRoutes = require("./routes/monitoring.routes");
 const { ensureTenantSchema } = require("./services/tenant.service");
 
 const app = express();
@@ -100,6 +101,7 @@ app.use("/api/tiket", tiketRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/notifikasi", notifikasiRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/monitoring", monitoringRoutes);
 
 // 404 untuk endpoint API yang tidak dikenal
 app.use("/api", (req, res) => {
@@ -144,6 +146,7 @@ async function startServer() {
     await ensureHotspotTables();
     await ensureTiketTables();
     await ensureAuditLogTable();
+    await require("./services/monitoring.service").ensureMonitoringSchema();
     await require("./services/crypto.service").migrasiKredensial(db);
     require("./services/backup.service").mulaiJadwalBackup();
     startCronJobs();
