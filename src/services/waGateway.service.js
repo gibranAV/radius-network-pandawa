@@ -18,56 +18,56 @@ const DEFAULT_TEMPLATES = [
     kategori: "Maintenance",
     judul: "Pemberitahuan Maintenance Terjadwal",
     isi_pesan:
-      "Halo Bapak/Ibu *{nama}*,\n\nKami dari *Pandawa Network Solution* menginformasikan akan dilakukan *Maintenance / Pemeliharaan Jaringan* pada jalur *{odp}* untuk meningkatkan stabilitas dan kualitas koneksi internet Anda.\n\n• ID Pelanggan: {id}\n• Jadwal: Malam ini, Pukul 01.00 – 04.00 WIB\n• Dampak: Koneksi internet akan mengalami jeda sementara\n\nLayanan akan kembali normal secara otomatis setelah pemeliharaan selesai. Mohon maaf atas ketidaknyamanannya.\n\nSalam hangat,\n*Tim NOC – Pandawa Network Solution*",
+      "Halo Bapak/Ibu *{nama}*,\n\nKami dari *{nama_isp}* menginformasikan akan dilakukan *Maintenance / Pemeliharaan Jaringan* pada jalur *{odp}* untuk meningkatkan stabilitas dan kualitas koneksi internet Anda.\n\n• ID Pelanggan: {id}\n• Jadwal: Malam ini, Pukul 01.00 – 04.00 WIB\n• Dampak: Koneksi internet akan mengalami jeda sementara\n\nLayanan akan kembali normal secara otomatis setelah pemeliharaan selesai. Mohon maaf atas ketidaknyamanannya.\n\nSalam hangat,\n*Tim NOC – {nama_isp}*",
   },
   {
     kode: "TPL-02",
     kategori: "Gangguan",
     judul: "Informasi Gangguan Massal (Fiber Optic Cut)",
     isi_pesan:
-      "Selamat pagi/siang Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa saat ini sedang terjadi gangguan jaringan (*Fiber Optic Cut*) pada jalur distribusi *{odp}* yang berdampak pada koneksi internet di lokasi Anda.\n\nTim teknisi lapangan *Pandawa Network Solution* sedang berada di lokasi untuk proses penyambungan dan normalisasi jalur. Kami akan segera memberikan pembaruan setelah jaringan kembali normal.\n\nTerima kasih atas pengertian dan kesabaran Anda.\n*Customer Care – Pandawa Network Solution*",
+      "Selamat pagi/siang Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa saat ini sedang terjadi gangguan jaringan (*Fiber Optic Cut*) pada jalur distribusi *{odp}* yang berdampak pada koneksi internet di lokasi Anda.\n\nTim teknisi lapangan *{nama_isp}* sedang berada di lokasi untuk proses penyambungan dan normalisasi jalur. Kami akan segera memberikan pembaruan setelah jaringan kembali normal.\n\nTerima kasih atas pengertian dan kesabaran Anda.\n*Customer Care – {nama_isp}*",
   },
   {
     kode: "TPL-03",
     kategori: "Gangguan",
     judul: "Pemberitahuan Jaringan Kembali Normal",
     isi_pesan:
-      "Halo Bapak/Ibu *{nama}*,\n\nProses perbaikan jaringan pada jalur *{odp}* telah selesai dilakukan dan layanan internet *Pandawa Network Solution* kini telah *KEMBALI NORMAL*.\n\nApabila koneksi di perangkat Anda masih belum terhubung, silakan lakukan *restart* (matikan dan nyalakan kembali) modem/router selama 1 menit. Jika masih terkendala, silakan balas pesan ini.\n\nTerima kasih atas kesetiaan Anda.\n*Support NOC – Pandawa Network Solution*",
+      "Halo Bapak/Ibu *{nama}*,\n\nProses perbaikan jaringan pada jalur *{odp}* telah selesai dilakukan dan layanan internet *{nama_isp}* kini telah *KEMBALI NORMAL*.\n\nApabila koneksi di perangkat Anda masih belum terhubung, silakan lakukan *restart* (matikan dan nyalakan kembali) modem/router selama 1 menit. Jika masih terkendala, silakan balas pesan ini.\n\nTerima kasih atas kesetiaan Anda.\n*Support NOC – {nama_isp}*",
   },
   {
     kode: "TPL-04",
     kategori: "Tagihan",
     judul: "Pengingat Tagihan Layanan Bulanan",
     isi_pesan:
-      "Halo Bapak/Ibu *{nama}*,\n\nTerima kasih telah mempercayakan kebutuhan internet Anda kepada *Pandawa Network Solution*. Berikut rincian tagihan layanan Anda bulan ini:\n\n• Nomor Invoice: *{no_invoice}*\n• ID / PPPoE: *{secret}*\n• Paket Layanan: *{paket}*\n• Total Tagihan: *{harga}*\n• Jatuh Tempo: *{jatuh_tempo}*\n\nMohon melakukan pembayaran sebelum tanggal jatuh tempo agar layanan internet tetap aktif tanpa terisolir. Abaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*Admin Billing – Pandawa Network Solution*",
+      "Halo Bapak/Ibu *{nama}*,\n\nTerima kasih telah mempercayakan kebutuhan internet Anda kepada *{nama_isp}*. Berikut rincian tagihan layanan Anda bulan ini:\n\n• Nomor Invoice: *{no_invoice}*\n• ID / PPPoE: *{secret}*\n• Paket Layanan: *{paket}*\n• Total Tagihan: *{harga}*\n• Jatuh Tempo: *{jatuh_tempo}*\n\nMohon melakukan pembayaran sebelum tanggal jatuh tempo agar layanan internet tetap aktif tanpa terisolir. Abaikan pesan ini apabila Anda sudah melakukan pembayaran.\n\nTerima kasih.\n*Admin Billing – {nama_isp}*",
   },
   {
     kode: "TPL-05",
     kategori: "Tagihan",
     judul: "Pemberitahuan Isolir Sementara (H+1)",
     isi_pesan:
-      "Yth. Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa layanan internet *Pandawa Network Solution* Anda ({secret} – Paket {paket}) saat ini berstatus *ISOLIR SEMENTARA* karena tagihan (*{no_invoice}*) sebesar *{harga}* telah melewati batas jatuh tempo.\n\nSilakan lakukan pembayaran dan kirimkan bukti transfer ke nomor ini agar koneksi internet Anda dapat segera diaktifkan kembali.\n\nTerima kasih atas kerja samanya.\n*Admin Billing – Pandawa Network Solution*",
+      "Yth. Bapak/Ibu *{nama}*,\n\nKami informasikan bahwa layanan internet *{nama_isp}* Anda ({secret} – Paket {paket}) saat ini berstatus *ISOLIR SEMENTARA* karena tagihan (*{no_invoice}*) sebesar *{harga}* telah melewati batas jatuh tempo.\n\nSilakan lakukan pembayaran dan kirimkan bukti transfer ke nomor ini agar koneksi internet Anda dapat segera diaktifkan kembali.\n\nTerima kasih atas kerja samanya.\n*Admin Billing – {nama_isp}*",
   },
   {
     kode: "TPL-06",
     kategori: "Tagihan",
     judul: "Konfirmasi Pembayaran Lunas",
     isi_pesan:
-      "Halo Bapak/Ibu *{nama}*,\n\nPembayaran tagihan internet *Pandawa Network Solution* Anda telah kami terima dengan rincian:\n\n• Nomor Invoice: *{no_invoice}*\n• ID Pelanggan: *{id}*\n• Paket: *{paket}*\n• Nominal: *{harga}*\n• Status: *LUNAS ✅*\n\nTerima kasih telah melakukan pembayaran tepat waktu. Selamat menikmati layanan internet cepat dan stabil dari kami!\n\n*Admin Billing – Pandawa Network Solution*",
+      "Halo Bapak/Ibu *{nama}*,\n\nPembayaran tagihan internet *{nama_isp}* Anda telah kami terima dengan rincian:\n\n• Nomor Invoice: *{no_invoice}*\n• ID Pelanggan: *{id}*\n• Paket: *{paket}*\n• Nominal: *{harga}*\n• Status: *LUNAS ✅*\n\nTerima kasih telah melakukan pembayaran tepat waktu. Selamat menikmati layanan internet cepat dan stabil dari kami!\n\n*Admin Billing – {nama_isp}*",
   },
   {
     kode: "TPL-07",
     kategori: "Layanan",
     judul: "Konfirmasi Aktivasi Pemasangan Baru (PSB)",
     isi_pesan:
-      "Selamat bergabung di keluarga besar *Pandawa Network Solution*, Bapak/Ibu *{nama}*!\n\nInstalasi layanan internet Anda telah selesai dan resmi aktif:\n• ID Pelanggan: *{id}*\n• Akun PPPoE: *{secret}*\n• Paket Layanan: *{paket}* ({harga}/bulan)\n• Tanggal Aktivasi: *{tanggal_aktivasi}*\n• Titik ODP: {odp} (Port {port})\n\nSimpan nomor resmi ini untuk layanan bantuan teknis dan informasi tagihan. Selamat berselancar di dunia maya!\n\n*Tim Teknis & Admin – Pandawa Network Solution*",
+      "Selamat bergabung di keluarga besar *{nama_isp}*, Bapak/Ibu *{nama}*!\n\nInstalasi layanan internet Anda telah selesai dan resmi aktif:\n• ID Pelanggan: *{id}*\n• Akun PPPoE: *{secret}*\n• Paket Layanan: *{paket}* ({harga}/bulan)\n• Tanggal Aktivasi: *{tanggal_aktivasi}*\n• Titik ODP: {odp} (Port {port})\n\nSimpan nomor resmi ini untuk layanan bantuan teknis dan informasi tagihan. Selamat berselancar di dunia maya!\n\n*Tim Teknis & Admin – {nama_isp}*",
   },
   {
     kode: "TPL-08",
     kategori: "Promo & Info",
     judul: "Penawaran Spesial Upgrade Kecepatan Paket",
     isi_pesan:
-      "Halo Bapak/Ibu *{nama}*,\n\nSebagai bentuk apresiasi kepada pelanggan setia *Pandawa Network Solution* pada paket *{paket}*, kami menghadirkan penawaran spesial *UPGRADE KECEPATAN INTERNET* dengan *GRATIS Biaya Pemasangan/Migrasi*.\n\nNikmati pengalaman streaming 4K, meeting online, dan gaming yang jauh lebih lancar untuk seluruh keluarga di rumah. Balas pesan ini untuk mendapatkan daftar pilihan paket upgrade!\n\n*Marketing – Pandawa Network Solution*",
+      "Halo Bapak/Ibu *{nama}*,\n\nSebagai bentuk apresiasi kepada pelanggan setia *{nama_isp}* pada paket *{paket}*, kami menghadirkan penawaran spesial *UPGRADE KECEPATAN INTERNET* dengan *GRATIS Biaya Pemasangan/Migrasi*.\n\nNikmati pengalaman streaming 4K, meeting online, dan gaming yang jauh lebih lancar untuk seluruh keluarga di rumah. Balas pesan ini untuk mendapatkan daftar pilihan paket upgrade!\n\n*Marketing – {nama_isp}*",
   },
 ];
 
@@ -153,14 +153,40 @@ async function ensureBroadcastTablesAndSeed() {
 }
 
 async function resetDefaultTemplates() {
+  // Nama ISP diambil dari pengaturan tenant agar template otomatis mengikuti
+  // identitas yang diisi di menu Pengaturan, bukan teks tetap.
+  let namaIsp = "Pandawa Network Solution";
+  try {
+    const { getBranding } = require("./tenant.service");
+    const b = await getBranding(1);
+    if (b && b.nama_isp) namaIsp = b.nama_isp;
+  } catch (_) {
+    /* gunakan nama bawaan bila pengaturan belum tersedia */
+  }
+
   await db.query("TRUNCATE TABLE wa_templates RESTART IDENTITY");
   for (const tpl of DEFAULT_TEMPLATES) {
+    const isi = String(tpl.isi_pesan).split("{nama_isp}").join(namaIsp);
     await db.query(
       `INSERT INTO wa_templates (kode_template, kategori, judul, isi_pesan, updated_at)
        VALUES ($1, $2, $3, $4, NOW())`,
-      [tpl.kode, tpl.kategori, tpl.judul, tpl.isi_pesan]
+      [tpl.kode, tpl.kategori, tpl.judul, isi]
     );
   }
+}
+
+// Terapkan nama ISP terbaru pada template yang MASIH memakai nama lama.
+// Dipanggil saat identitas ISP disimpan di menu Pengaturan.
+async function sinkronNamaIspTemplate(namaLama, namaBaru) {
+  if (!namaBaru) return 0;
+  const hasil = await db.query(
+    `UPDATE wa_templates
+        SET isi_pesan = REPLACE(isi_pesan, $1, $2),
+            updated_at = NOW()
+      WHERE isi_pesan LIKE '%' || $1 || '%'`,
+    [namaLama || "Pandawa Network Solution", namaBaru]
+  );
+  return hasil.rowCount;
 }
 
 async function getWaSettings() {
@@ -437,6 +463,7 @@ async function processNextQueueItem() {
 module.exports = {
   ensureBroadcastTablesAndSeed,
   resetDefaultTemplates,
+  sinkronNamaIspTemplate,
   getWaSettings,
   connectLinkedDevice,
   logoutLinkedDevice,

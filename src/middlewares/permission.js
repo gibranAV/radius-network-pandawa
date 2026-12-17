@@ -97,7 +97,7 @@ function requirePermission(...menuKunci) {
 
       next();
     } catch (err) {
-      console.error("[Permission Error]", err.message);
+      require('../config/logger').error({ err: err.message }, 'Gagal verifikasi permission');
       res.status(500).json({ ok: false, error: "Gagal memverifikasi hak akses." });
     }
   };

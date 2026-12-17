@@ -42,6 +42,7 @@ function validasiKonfigurasi() {
 validasiKonfigurasi();
 
 const db = require("./config/db");
+const logger = require("./config/logger");
 const { router: authRoutes, ensureDefaultSuperAdmin } = require("./routes/auth.routes");
 const { router: mikrotikRoutes, ensurePrimaryRouterSeed } = require("./routes/mikrotik.routes");
 const userRoutes = require("./routes/users.routes");
@@ -110,7 +111,7 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
 
   const status = Number(err.status || err.statusCode) || 500;
-  console.error(`[Error] ${req.method} ${req.originalUrl} ->`, err.message);
+  logger.error({ method: req.method, url: req.originalUrl, err: err.message, stack: err.stack }, "Permintaan gagal");
 
   if (status >= 500) {
     return res.status(500).json({
@@ -128,7 +129,7 @@ app.use((err, req, res, next) => {
 async function startServer() {
   try {
     await db.query("SELECT 1");
-    console.log("[PostgreSQL] Terhubung ke database:", process.env.DB_NAME);
+    logger.info({ database: process.env.DB_NAME }, "Terhubung ke PostgreSQL");
 
     await ensureDefaultSuperAdmin();
     await ensureTenantSchema();
@@ -141,18 +142,18 @@ async function startServer() {
     startCronJobs();
 
     const server = app.listen(PORT, () => {
-      console.log(`[Server] Billing Network Pandawa berjalan di http://localhost:${PORT}`);
+      logger.info({ port: PORT }, "Server berjalan");
     });
 
     // Graceful shutdown agar koneksi selesai lebih dulu sebelum proses berhenti
     const matikan = (sinyal) => {
-      console.log(`[Server] Menerima ${sinyal}, menutup koneksi...`);
+      logger.info({ sinyal }, "Menutup server");
       server.close(() => {
-        console.log("[Server] Koneksi ditutup. Proses berhenti.");
+        logger.info("Koneksi ditutup, proses berhenti");
         process.exit(0);
       });
       setTimeout(() => {
-        console.error("[Server] Waktu tunggu habis, proses dihentikan paksa.");
+        logger.error("Waktu tunggu habis, proses dihentikan paksa");
         process.exit(1);
       }, 10000).unref();
     };
@@ -160,7 +161,7 @@ async function startServer() {
     process.on("SIGINT", () => matikan("SIGINT"));
     process.on("SIGTERM", () => matikan("SIGTERM"));
   } catch (err) {
-    console.error("[Startup Error]:", err.message);
+    logger.fatal({ err: err.message, stack: err.stack }, "Gagal memulai server");
     process.exit(1);
   }
 }

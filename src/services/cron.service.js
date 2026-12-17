@@ -2,6 +2,7 @@
 const cron = require('node-cron');
 const db = require('../config/db');
 const mt = require('./mikrotik.service');
+const logger = require('../config/logger');
 
 let schemaReadyPromise = null;
 
@@ -321,21 +322,22 @@ function startCronJobs() {
     '5 0 * * *',
     async () => {
       try {
-        console.log('[Cron] Menjalankan sinkronisasi siklus billing & auto-isolir harian...');
+        logger.info('Menjalankan sinkronisasi siklus billing & auto-isolir harian');
         const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
         for (const t of tenants.rows) {
           const res = await prosesAutoIsolirHarian(t.id);
-          console.log(
-            `[Cron] Tenant #${t.id}: dicek=${res.checked}, reset_siklus=${res.reset}, isolir_baru=${res.isolated}`
+          logger.info(
+            { tenant: t.id, dicek: res.checked, resetSiklus: res.reset, isolirBaru: res.isolated },
+            'Cron tenant selesai'
           );
         }
       } catch (err) {
-        console.error('[Cron Error]:', err.message);
+        logger.error({ err: err.message }, 'Cron gagal');
       }
     },
     { timezone: 'Asia/Jakarta' }
   );
-  console.log('[Cron] Penjadwalan otomatis billing & auto-isolir aktif (00:05 WIB).');
+  logger.info('Penjadwalan billing & auto-isolir aktif (00:05 WIB)');
 }
 
 module.exports = {

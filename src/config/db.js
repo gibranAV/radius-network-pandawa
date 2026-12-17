@@ -13,7 +13,7 @@ const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-  console.error('[PostgreSQL Pool Error]:', err.message);
+  require('./logger').error({ err: err.message }, 'Kesalahan pool PostgreSQL');
 });
 
 async function query(text, params) {
@@ -45,7 +45,7 @@ async function withTransaction(callback) {
     try {
       await client.query("ROLLBACK");
     } catch (rollbackErr) {
-      console.error("[DB] Gagal rollback:", rollbackErr.message);
+      require('./logger').error({ err: rollbackErr.message }, 'Gagal rollback transaksi');
     }
     throw err;
   } finally {

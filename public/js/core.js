@@ -1,6 +1,7 @@
 // File: public/js/core.js (CORE ENGINE, AUTH, ROUTER & DYNAMIC PAGE LOADER)
 
-let authToken = localStorage.getItem("pandawa_token") || "";
+// Sesi memakai cookie httpOnly; token tidak lagi disimpan di browser.
+let authToken = "";
 let currentUser = null;
 let allPelanggan = [];
 let allPaket = [];
@@ -91,14 +92,15 @@ function showToast(msg, type = "success") {
 async function apiFetch(url, options = {}) {
   const headers = {
     "Content-Type": "application/json",
-    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     ...(options.headers || {}),
   };
-  const res = await fetch(url, { ...options, headers });
+  // Sesi dikirim otomatis lewat cookie httpOnly (tidak bisa dibaca JavaScript),
+  // sehingga token tidak lagi disimpan di localStorage dan aman dari XSS.
+  const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    logout();
-    throw new Error("Sesi berakhir, silakan login ulang.");
+    if (!options.silent401) logout();
+    throw new Error(data.error || "Sesi berakhir, silakan login ulang.");
   }
   if (!res.ok) throw new Error(data.message || data.error || `Error HTTP ${res.status}`);
   return data;
@@ -308,9 +310,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnPass = document.getElementById("btn-ganti-password");
   if (btnPass) btnPass.addEventListener("click", bukaModalGantiPassword);
 
-  if (authToken) {
-    bootApp();
-  }
+  // Coba pulihkan sesi dari cookie httpOnly. Jika belum login, server
+// mengembalikan 401 dan kita tetap di halaman login tanpa pesan error.
+  bootApp(true);
 });
 
 function initTheme() {
@@ -508,9 +510,8 @@ async function handleLogin(e) {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
-    authToken = res.token;
+    authToken = ""; // Token tidak disimpan di browser; sesi memakai cookie httpOnly
     currentUser = res.user;
-    localStorage.setItem("pandawa_token", authToken);
     bootApp();
   } catch (err) {
     showToast(err.message, "error");
@@ -518,9 +519,11 @@ async function handleLogin(e) {
 }
 
 function logout() {
+  // Hapus cookie sesi di server agar token tidak bisa dipakai ulang
+  fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
   authToken = "";
   currentUser = null;
-  localStorage.removeItem("pandawa_token");
+  localStorage.removeItem("pandawa_token"); // bersihkan sisa versi lama
   closeMobileSidebar();
   document.getElementById("app-view").classList.add("d-none");
   document.getElementById("login-view").classList.remove("d-none");
@@ -613,9 +616,9 @@ async function simpanPasswordBaru() {
   }
 }
 
-async function bootApp() {
+async function bootApp(diamSaja = false) {
   try {
-    const me = await apiFetch("/api/auth/me");
+    const me = await apiFetch("/api/auth/me", { silent401: true });
     currentUser = me.user || me;
     if (me.branding) terapkanBranding(me.branding);
     const namaUser = (currentUser.nama || currentUser.username || "AMRULLAH").toUpperCase();
@@ -632,7 +635,16 @@ async function bootApp() {
     document.getElementById("app-view").classList.remove("d-none");
     navigateTo(getFirstAllowedPage());
   } catch (err) {
+    // Jika pemulihan sesi otomatis gagal, cukup tampilkan halaman login
+    // tanpa menampilkan toast error yang mengganggu.
+    if (diamSaja) {
+      currentUser = null;
+      document.getElementById("app-view").classList.add("d-none");
+      document.getElementById("login-view").classList.remove("d-none");
+      return;
+    }
     logout();
+    showToast(err.message || "Sesi berakhir, silakan login ulang.", "error");
   }
 }
 // ============================================================

@@ -39,7 +39,7 @@ function pesanAman(err, pesanUmum = "Terjadi kesalahan pada server. Silakan coba
   const internal = POLA_INTERNAL.some((re) => re.test(asli));
   if (internal) {
     // Catat ke log server agar tetap bisa didiagnosis administrator
-    console.error("[Error Internal]", asli);
+    require('../config/logger').error({ pesan: asli }, 'Error internal disaring');
     return pesanUmum;
   }
 

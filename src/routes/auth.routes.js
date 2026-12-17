@@ -175,20 +175,30 @@ router.post('/login', async (req, res) => {
       expiresIn: process.env.JWT_EXPIRES_IN || '1d',
     });
 
+    // Sesi disimpan di cookie httpOnly sehingga tidak dapat dibaca JavaScript.
+    // Ini menutup risiko pencurian token lewat XSS dibanding menyimpan di
+    // localStorage. `secure` otomatis aktif saat HTTPS/produksi.
+    const produksi =
+      process.env.NODE_ENV === 'production' ||
+      String(req.headers['x-forwarded-proto'] || req.protocol) === 'https';
+
     res.cookie('bnp_token', token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: produksi,
+      path: '/',
       maxAge: 24 * 60 * 60 * 1000,
     });
 
-    res.json({ ok: true, token, user: tokenPayload });
+    // Token TIDAK dikirim di body. Frontend memakai cookie sesi.
+    res.json({ ok: true, user: tokenPayload });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('bnp_token');
+  res.clearCookie('bnp_token', { path: '/', httpOnly: true, sameSite: 'lax' });
   res.json({ ok: true, message: 'Berhasil logout.' });
 });
 

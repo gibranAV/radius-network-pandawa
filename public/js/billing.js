@@ -1162,6 +1162,9 @@ function bukaPilihanCetakBilling(pelangganId) {
       <button type="button" class="btn btn-subtle py-2.5 fw-700" onclick="unduhGambarBilling(${r.pelanggan_id}, '${isLunas ? "thermal" : "invoice"}')">
         <i class="bi bi-download me-2"></i>Unduh Gambar JPEG untuk Dikirim ke WA
       </button>
+      <button type="button" class="btn btn-subtle py-2.5 fw-700" onclick="unduhPdfBilling(${r.pelanggan_id}, '${isLunas ? "thermal" : "invoice"}')">
+        <i class="bi bi-filetype-pdf text-danger me-2"></i>Unduh PDF ${isLunas ? "Struk 58mm" : "Invoice A5"} untuk Dikirim ke WA
+      </button>
     </div>
   `;
   universalModal.show();
@@ -1519,7 +1522,156 @@ async function unduhGambarBilling(pelangganId, format = "thermal") {
   }
 }
 
+// ============================================================
+// UNDUH PDF UKURAN STRUK (58mm) / INVOICE (A5) UNTUK DIKIRIM KE WA
+// Menghasilkan PDF dengan ukuran halaman yang benar, bukan A4.
+// ============================================================
+async function unduhPdfBilling(pelangganId, format = "thermal") {
+  const r = allBillingData.find((x) => Number(x.pelanggan_id) === Number(pelangganId));
+  if (!r) return showToast("Data tagihan tidak ditemukan.", "error");
+
+  const jsPDFCtor = window.jspdf?.jsPDF || window.jsPDF;
+  if (!jsPDFCtor) {
+    return showToast("Library PDF belum termuat. Pastikan koneksi internet aktif, lalu coba lagi.", "error");
+  }
+  if (typeof html2canvas === "undefined") {
+    return showToast("Library gambar belum termuat. Pastikan koneksi internet aktif, lalu coba lagi.", "error");
+  }
+  if (typeof universalModal !== "undefined" && universalModal) universalModal.hide();
+
+  const isThermal = format === "thermal";
+  const noDoc = r.no_invoice || generateNomorInvoice();
+  showToast("Menyiapkan PDF...");
+
+  try {
+    // Gunakan kerangka dokumen yang sama dengan versi gambar agar isinya konsisten
+    const isLunas = r.status_bayar === "Lunas";
+    const isAnniv = r.tipe_billing === "Anniversary Billing";
+    const tempoText = isAnniv ? formatTanggalBilling(r.tgl_anniversary) : `Tgl ${r.tgl_fixed} / Bulan`;
+    const waktuCetak = new Date().toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const kasirNama = (typeof currentUser !== "undefined" && currentUser?.nama) || "Admin";
+    const brand =
+      typeof brandInfo === "function" ? brandInfo() : { namaIsp: "Pandawa Network Solution", alamat: "" };
+
+    const htmlDoc = isThermal
+      ? `<!DOCTYPE html><html><head><style>
+          * { box-sizing: border-box; font-family: 'Courier New', monospace; color: #000; }
+          body { width: 54mm; margin: 0; padding: 2px; font-size: 11px; line-height: 1.35; background:#fff; }
+          .center { text-align: center; } .bold { font-weight: bold; }
+          .line { border-top: 1px dashed #000; margin: 6px 0; }
+          .row { display: flex; justify-content: space-between; gap: 4px; margin: 2px 0; }
+          .status-box { border: 1.5px solid #000; text-align: center; font-weight: bold; padding: 3px; margin: 6px 0; font-size: 12px; }
+        </style></head><body>
+          <div class="center bold" style="font-size:13px;">${escapeHtmlBill(brand.namaSingkat)}</div>
+          <div class="center" style="font-size:10px;">Internet & Fiber Optic Solution<br>${escapeHtmlBill(brand.alamat || "-")}</div>
+          <div class="line"></div>
+          <div class="row"><span>No:</span><span class="bold">${escapeHtmlBill(noDoc)}</span></div>
+          <div class="row"><span>Tgl:</span><span>${escapeHtmlBill(waktuCetak)}</span></div>
+          <div class="row"><span>Admin:</span><span>${escapeHtmlBill(kasirNama)}</span></div>
+          <div class="line"></div>
+          <div class="bold">${escapeHtmlBill(r.nama)}</div>
+          <div>ID: ${escapeHtmlBill(r.id_secret)}</div>
+          <div>ODP: ${escapeHtmlBill(r.odp)} (Port ${escapeHtmlBill(r.port)})</div>
+          <div>Paket: ${escapeHtmlBill(r.paket)}</div>
+          <div class="line"></div>
+          <div class="row"><span>Tagihan:</span><span>${formatRupiahBill(r.nominal)}</span></div>
+          <div class="row"><span>Diskon:</span><span>${formatRupiahBill(r.diskon || 0)}</span></div>
+          <div class="row bold"><span>TOTAL:</span><span>${formatRupiahBill(r.total_tagihan || r.nominal)}</span></div>
+          <div class="line"></div>
+          <div class="row"><span>Jatuh Tempo:</span><span>${escapeHtmlBill(tempoText)}</span></div>
+          <div class="status-box">${isLunas ? "LUNAS" : "BELUM BAYAR"}</div>
+          <div class="center" style="font-size:9px; margin-top:6px;">Terima kasih atas kepercayaan Anda<br>${escapeHtmlBill(brand.namaIsp)}</div>
+        </body></html>`
+      : `<!DOCTYPE html><html><head><style>
+          * { box-sizing: border-box; font-family: Arial, sans-serif; color:#0f172a; }
+          body { width: 190mm; margin:0; padding: 10mm; background:#fff; font-size: 11px; }
+          .brand { font-size: 18px; font-weight: 800; }
+          .sub { font-size: 10px; color:#475569; margin-bottom:10px; }
+          table { width:100%; border-collapse: collapse; font-size: 11px; }
+          td { padding: 5px 4px; border-bottom: 1px solid #e2e8f0; }
+          .total { font-size: 13px; font-weight: 800; }
+        </style></head><body>
+          <div class="brand">${escapeHtmlBill(brand.namaIsp.toUpperCase())}</div>
+          <div class="sub">Layanan Internet Broadband & Fiber Optik • ${escapeHtmlBill(brand.alamat || "-")}</div>
+          <hr>
+          <h3 style="margin:8px 0;">INVOICE ${escapeHtmlBill(noDoc)}</h3>
+          <table>
+            <tr><td><b>Nama</b></td><td>${escapeHtmlBill(r.nama)}</td></tr>
+            <tr><td><b>ID / PPPoE</b></td><td>${escapeHtmlBill(r.id_secret)}</td></tr>
+            <tr><td><b>ODP</b></td><td>${escapeHtmlBill(r.odp)} (Port ${escapeHtmlBill(r.port)})</td></tr>
+            <tr><td><b>Paket</b></td><td>${escapeHtmlBill(r.paket)}</td></tr>
+            <tr><td><b>Jatuh Tempo</b></td><td>${escapeHtmlBill(tempoText)}</td></tr>
+            <tr><td><b>Tagihan</b></td><td>${formatRupiahBill(r.nominal)}</td></tr>
+            <tr><td><b>Diskon</b></td><td>${formatRupiahBill(r.diskon || 0)}</td></tr>
+            <tr><td class="total">TOTAL</td><td class="total">${formatRupiahBill(r.total_tagihan || r.nominal)}</td></tr>
+            <tr><td><b>Status</b></td><td><b>${isLunas ? "LUNAS" : "BELUM BAYAR"}</b></td></tr>
+          </table>
+          <p style="margin-top:14px; font-size:9px; color:#64748b;">Dicetak ${escapeHtmlBill(waktuCetak)} oleh ${escapeHtmlBill(kasirNama)}</p>
+        </body></html>`;
+
+    // Render ke iframe tersembunyi
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;left:-9999px;top:0;border:0;";
+    frame.width = isThermal ? "280" : "900";
+    frame.height = isThermal ? "1500" : "800";
+    document.body.appendChild(frame);
+
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write(htmlDoc);
+    doc.close();
+
+    await new Promise((res) => setTimeout(res, 400));
+
+    const target = doc.body;
+    const canvas = await html2canvas(target, {
+      scale: 3,
+      backgroundColor: "#ffffff",
+      logging: false,
+      windowWidth: isThermal ? 280 : 900,
+    });
+
+    const imgData = canvas.toDataURL("image/png");
+
+    let pdf;
+    if (isThermal) {
+      // Ukuran struk 58mm; tinggi mengikuti isi gambar agar tidak terpotong
+      const lebarMm = 58;
+      const tinggiMm = Math.max(60, Math.round((canvas.height / canvas.width) * lebarMm));
+      pdf = new jsPDFCtor({ orientation: "portrait", unit: "mm", format: [lebarMm, tinggiMm] });
+      pdf.addImage(imgData, "PNG", 0, 0, lebarMm, tinggiMm);
+    } else {
+      // A5 landscape untuk invoice
+      pdf = new jsPDFCtor({ orientation: "landscape", unit: "mm", format: "a5" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const rasio = canvas.height / canvas.width;
+      let lebar = pageW;
+      let tinggi = lebar * rasio;
+      if (tinggi > pageH) {
+        tinggi = pageH;
+        lebar = tinggi / rasio;
+      }
+      pdf.addImage(imgData, "PNG", (pageW - lebar) / 2, 0, lebar, tinggi);
+    }
+
+    frame.remove();
+
+    pdf.save(`${isThermal ? "Struk" : "Invoice"}-${noDoc}.pdf`);
+    showToast("PDF berhasil diunduh. Lampirkan file tersebut ke WhatsApp pelanggan.");
+  } catch (err) {
+    showToast("Gagal membuat PDF: " + err.message, "error");
+  }
+}
+
 window.initBillingPage = initBillingPage;
+window.unduhPdfBilling = unduhPdfBilling;
 window.loadBilling = loadBilling;
 window.renderBillingTable = renderBillingTable;
 window.handleBillingFilterChange = handleBillingFilterChange;
