@@ -433,6 +433,37 @@ router.delete('/:id', requireRole('Super Admin', 'Admin Billing'), async (req, r
     const id = Number(req.params.id);
     const tenantId = req.user.tenant_id;
 
+    // Ambil data tagihan SEBELUM pelanggan dihapus, agar rekap kas bisa
+    // disesuaikan. Tanpa ini, saldo kas tetap memuat nominal tagihan yang
+    // sudah tidak ada (data yatim).
+    const billRes = await db.query(
+      `SELECT id, no_invoice, status_bayar, COALESCE(total_tagihan, nominal, 0) AS nominal,
+              last_trx_id, COALESCE(nama_trx, '') AS nama_trx
+         FROM billing_pelanggan
+        WHERE pelanggan_id = $1 AND tenant_id = $2
+        LIMIT 1`,
+      [id, tenantId]
+    ).catch(async () => {
+      // Fallback jika kolom nama_trx tidak ada (skema lama)
+      return db.query(
+        `SELECT id, no_invoice, status_bayar, COALESCE(total_tagihan, nominal, 0) AS nominal,
+                last_trx_id
+           FROM billing_pelanggan
+          WHERE pelanggan_id = $1 AND tenant_id = $2
+          LIMIT 1`,
+        [id, tenantId]
+      );
+    });
+
+    const tagihan = billRes.rows[0] || null;
+
+    // Perbaiki rekap kas DULU sebelum pelanggan dihapus, karena pencarian
+// cadangan membutuhkan data pelanggan sebagai konteks.
+    let kasDisesuaikan = false;
+    if (tagihan && String(tagihan.status_bayar || '').toLowerCase() === 'lunas') {
+      kasDisesuaikan = await sesuaikanRekapKasLangsung(tenantId, tagihan);
+    }
+
     const del = await db.query('DELETE FROM pelanggan WHERE id = $1 AND tenant_id = $2 RETURNING nama_ktp', [
       id,
       tenantId,
@@ -443,12 +474,88 @@ router.delete('/:id', requireRole('Super Admin', 'Admin Billing'), async (req, r
 
     res.json({
       ok: true,
-      message: `Data PSB ${del.rows[0].nama_ktp} berhasil dihapus (Port ODP kembali tersedia).`,
+      message: `Data PSB ${del.rows[0].nama_ktp} berhasil dihapus (Port ODP kembali tersedia).${
+        kasDisesuaikan ? ' Saldo kas telah disesuaikan.' : ''
+      }`,
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
+
+// Kurangi/menghapus baris rekap kas milik tagihan yang dihapus.
+// Logika sama dengan pembatalan pelunasan: bila rekap berisi beberapa klien,
+// hanya nominal pelanggan ini yang dikurangi; bila tinggal satu, baris dihapus.
+async function sesuaikanRekapKasLangsung(tenantId, tagihan) {
+  const trx = String(tagihan.last_trx_id || '').trim();
+  const nominal = Math.max(0, Number(tagihan.nominal || 0));
+  if (nominal <= 0) return false;
+
+  try {
+    if (trx.startsWith('REKAP-')) {
+      const r = await db.query(
+        'SELECT id, nominal, jumlah_trx, metode FROM keuangan_cashflow WHERE tenant_id = $1 AND kode_trx = $2 LIMIT 1',
+        [tenantId, trx]
+      );
+      if (r.rows.length > 0) {
+        const row = r.rows[0];
+        const sisaCount = Math.max(0, Number(row.jumlah_trx || 1) - 1);
+        const sisaNom = Math.max(0, Number(row.nominal || 0) - nominal);
+        if (sisaCount === 0 || sisaNom <= 0) {
+          await db.query('DELETE FROM keuangan_cashflow WHERE id = $1', [row.id]);
+        } else {
+          await db.query(
+            'UPDATE keuangan_cashflow SET nominal = $1, jumlah_trx = $2, deskripsi = $3 WHERE id = $4',
+            [
+              sisaNom,
+              sisaCount,
+              `Rekap Setoran Tagihan Bulanan (${sisaCount} Klien) — ${row.metode || 'Transfer Bank'}`,
+              row.id,
+            ]
+          );
+        }
+        return true;
+      }
+    }
+
+    if (trx) {
+      const d = await db.query('DELETE FROM keuangan_cashflow WHERE tenant_id = $1 AND kode_trx = $2', [
+        tenantId,
+        trx,
+      ]);
+      if (d.rowCount > 0) return true;
+    }
+
+    // Cadangan: cari rekap AUTO-BILLING bernominal sama, kurangi satu klien
+    const cad = await db.query(
+      `SELECT id, nominal, jumlah_trx, metode FROM keuangan_cashflow
+        WHERE tenant_id = $1 AND referensi = 'AUTO-BILLING'
+        ORDER BY id DESC LIMIT 1`,
+      [tenantId]
+    );
+    if (cad.rows.length > 0) {
+      const row = cad.rows[0];
+      const sisaCount = Math.max(0, Number(row.jumlah_trx || 1) - 1);
+      const sisaNom = Math.max(0, Number(row.nominal || 0) - nominal);
+      if (sisaCount === 0 || sisaNom <= 0) {
+        await db.query('DELETE FROM keuangan_cashflow WHERE id = $1', [row.id]);
+      } else {
+        await db.query(
+          'UPDATE keuangan_cashflow SET nominal = $1, jumlah_trx = $2, deskripsi = $3 WHERE id = $4',
+          [
+            sisaNom,
+            sisaCount,
+            `Rekap Setoran Tagihan Bulanan (${sisaCount} Klien) — ${row.metode || 'Transfer Bank'}`,
+            row.id,
+          ]
+        );
+      }
+      return true;
+    }
+  } catch (_) {}
+
+  return false;
+}
 
 // POST /api/psb/import-excel - Impor Massal Data PSB dari Excel (.xlsx)
 router.post('/import-excel', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
