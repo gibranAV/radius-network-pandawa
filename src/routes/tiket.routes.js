@@ -304,6 +304,23 @@ router.post('/public/psb/:token', batasPublikPost, async (req, res) => {
 router.use(requireAuth);
 router.use(requirePermission('sec-ticketing'));
 
+// Daftar akun aktif untuk penugasan teknisi tiket
+router.get('/teknisi', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT id, username, nama_lengkap, role
+         FROM users
+        WHERE tenant_id = $1 AND status = 'Aktif'
+        ORDER BY CASE role WHEN 'Teknisi' THEN 0 WHEN 'Admin Billing' THEN 1 ELSE 2 END,
+                 nama_lengkap ASC`,
+      [req.user.tenant_id]
+    );
+    res.json({ ok: true, data: result.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
 // --- 1. TIKET PSB (Hanya tampilkan yang sudah diisi & dikirim klien) ---
 router.get('/psb', async (req, res) => {
   try {
@@ -479,7 +496,23 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
     const kategori = String(req.body.kategori || 'Kabel Putus / LOS').trim();
     const prioritas = String(req.body.prioritas || 'Normal').trim();
     const keluhan = String(req.body.keluhan || '').trim();
-    const teknisi = toCapitalizedCase(String(req.body.teknisi || '').trim());
+
+    // Penugasan teknisi: utamakan akun pengguna (teknisi_id) agar rekap SLA
+    // per teknisi konsisten. Teks bebas tetap diterima untuk kompatibilitas.
+    let teknisiId = req.body.teknisi_id ? Number(req.body.teknisi_id) : null;
+    if (!Number.isInteger(teknisiId) || teknisiId <= 0) teknisiId = null;
+    let teknisi = toCapitalizedCase(String(req.body.teknisi || '').trim());
+    if (teknisiId) {
+      const u = await db.query(
+        "SELECT id, nama_lengkap FROM users WHERE id = $1 AND tenant_id = $2 AND status = 'Aktif' LIMIT 1",
+        [teknisiId, tenantId]
+      );
+      if (u.rows.length > 0) {
+        teknisi = toCapitalizedCase(String(u.rows[0].nama_lengkap || '').trim());
+      } else {
+        teknisiId = null;
+      }
+    }
 
     if (!nama_pelanggan || !keluhan) {
       return res.status(400).json({ ok: false, error: 'Nama Pelanggan dan Keluhan Gangguan wajib diisi.' });
@@ -500,9 +533,9 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
     const ins = await db.query(
       `INSERT INTO tiket_gangguan (
         tenant_id, kode_tiket, pelanggan_id, nama_pelanggan, no_hp, pppoe_user,
-        nama_odp, port_odp, alamat, koordinat, kategori, prioritas, keluhan, teknisi, status,
+        nama_odp, port_odp, alamat, koordinat, kategori, prioritas, keluhan, teknisi, teknisi_id, status,
         target_respon_menit, target_selesai_menit
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'Open',$15,$16) RETURNING *`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'Open',$16,$17) RETURNING *`,
       [
         tenantId,
         kode_tiket,
@@ -518,6 +551,7 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
         prioritas,
         keluhan,
         teknisi,
+        teknisiId,
         targetRespon,
         targetSelesai,
       ]
@@ -560,8 +594,23 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
     const prioritas = req.body.prioritas !== undefined ? String(req.body.prioritas).trim() : old.prioritas;
     const keluhan = req.body.keluhan !== undefined ? String(req.body.keluhan).trim() : old.keluhan;
     const tindakan = req.body.tindakan !== undefined ? String(req.body.tindakan).trim() : old.tindakan;
-    const teknisi =
+    let teknisiId =
+      req.body.teknisi_id !== undefined
+        ? req.body.teknisi_id
+          ? Number(req.body.teknisi_id)
+          : null
+        : old.teknisi_id;
+    if (teknisiId !== null && (!Number.isInteger(teknisiId) || teknisiId <= 0)) teknisiId = null;
+    let teknisi =
       req.body.teknisi !== undefined ? toCapitalizedCase(String(req.body.teknisi).trim()) : old.teknisi;
+    if (req.body.teknisi_id !== undefined && teknisiId) {
+      const u = await db.query(
+        "SELECT id, nama_lengkap FROM users WHERE id = $1 AND tenant_id = $2 AND status = 'Aktif' LIMIT 1",
+        [teknisiId, tenantId]
+      );
+      if (u.rows.length > 0) teknisi = toCapitalizedCase(String(u.rows[0].nama_lengkap || '').trim());
+      else teknisiId = null;
+    }
     const status = req.body.status !== undefined ? String(req.body.status).trim() : old.status;
     const isNowSelesai = status === 'Selesai' && old.status !== 'Selesai';
     const isNowDiambil = (status === 'Diproses' || status === 'Selesai') && !old.diambil_pada;
@@ -573,7 +622,9 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
       const mulai = old.created_at ? new Date(old.created_at).getTime() : Date.now();
       menitPenyelesaian = Math.max(0, Math.round((Date.now() - mulai) / 60000));
       const target = Number(old.target_selesai_menit || 1440);
-      slaStatus = menitPenyelesaian <= target ? 'Tepat Waktu' : 'Terlambat';
+      // Jangan hapus pelanggaran SLA yang sudah tercatat sebelumnya.
+      slaStatus =
+        old.sla_status === 'Terlambat' || menitPenyelesaian > target ? 'Terlambat' : 'Tepat Waktu';
     } else if (status === 'Diproses' && slaStatus !== 'Terlambat') {
       // SLA respons: apakah teknisi mengambil tiket dalam batas waktu
       const mulai = old.created_at ? new Date(old.created_at).getTime() : Date.now();
@@ -591,7 +642,7 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
     const upd = await db.query(
       `UPDATE tiket_gangguan SET
         kategori = $1, prioritas = $2, keluhan = $3, tindakan = $4,
-        teknisi = $5, status = $6,
+        teknisi = $5, teknisi_id = $13, status = $6,
         resolved_at = CASE WHEN $7::boolean THEN NOW() ELSE resolved_at END,
         diambil_pada = CASE WHEN $10::boolean THEN COALESCE(diambil_pada, NOW()) ELSE diambil_pada END,
         menit_penyelesaian = $11,
@@ -611,6 +662,7 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
         isNowDiambil,
         menitPenyelesaian,
         slaStatus,
+        teknisiId,
       ]
     );
 

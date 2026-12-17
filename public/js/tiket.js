@@ -14,6 +14,9 @@ let filteredTiketGangguan = [];
 let tggPage = 1;
 let tggPageSize = 25;
 
+// Daftar akun aktif untuk penugasan teknisi (diisi dari /api/tiket/teknisi)
+let allTeknisi = [];
+
 // State Auto-Refresh & Notifikasi Tiket Masuk
 let tiketPollingTimer = null;
 let knownTiketPsbIds = null;
@@ -141,6 +144,13 @@ async function ensureTiketMasterData() {
     tasks.push(
       apiFetch("/api/pelanggan")
         .then((r) => (allPelanggan = r.data || []))
+        .catch(() => {})
+    );
+  }
+  if (!Array.isArray(allTeknisi) || allTeknisi.length === 0) {
+    tasks.push(
+      apiFetch("/api/tiket/teknisi")
+        .then((r) => (allTeknisi = r.data || []))
         .catch(() => {})
     );
   }
@@ -1092,6 +1102,11 @@ function renderTiketGangguanTable() {
         statusBadge = `<span class="badge bg-emerald-soft text-emerald">Selesai</span>`;
       }
 
+      const slaBadge =
+        t.sla_status === "Terlambat"
+          ? `<span class="badge bg-rose-soft text-rose ms-1" title="Melewati target SLA"><i class="bi bi-stopwatch me-1"></i>SLA</span>`
+          : "";
+
       const mapsLink = t.koordinat
         ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(t.koordinat)}" target="_blank" rel="noopener" class="small text-link-blue text-decoration-none">
             <i class="bi bi-geo-alt-fill"></i> Maps
@@ -1106,7 +1121,7 @@ function renderTiketGangguanTable() {
                 <div class="fw-800 mono-num text-rose">${escapeHtmlTiket(t.kode_tiket)} ${prioBadge}</div>
                 <div class="small text-muted-custom mono-num mt-1" style="font-size:0.72rem;">${formatTanggalSingkatTiket(t.created_at)}</div>
               </div>
-              <div class="d-lg-none">${statusBadge}</div>
+              <div class="d-lg-none">${statusBadge}${slaBadge}</div>
             </div>
           </td>
           <td data-label="Pelanggan & PPPoE">
@@ -1125,7 +1140,7 @@ function renderTiketGangguanTable() {
             ${t.tindakan ? `<div class="small text-emerald mt-1"><i class="bi bi-check2-all me-1"></i>${escapeHtmlTiket(t.tindakan)}</div>` : ""}
           </td>
           <td data-label="Status & Teknisi">
-            <div class="d-none d-lg-block">${statusBadge}</div>
+            <div class="d-none d-lg-block">${statusBadge}${slaBadge}</div>
             <div class="small text-muted-custom mt-lg-1">Teknisi: <strong>${escapeHtmlTiket(toCapitalizedCaseTiket(t.teknisi || "-"))}</strong></div>
           </td>
           <td class="mob-card-actions text-end">
@@ -1157,6 +1172,31 @@ function renderTiketGangguanTable() {
       <button type="button" class="btn-page-nav" ${tggPage >= totalPages ? "disabled" : ""}
         onclick="tggPage++; renderTiketGangguanTable();"><i class="bi bi-chevron-right"></i></button>`;
   }
+}
+
+// Opsi dropdown teknisi dari akun pengguna. Bila tiket lama hanya punya
+// nama teknisi (tanpa teknisi_id), pilih akun dengan nama yang sama.
+function opsiTeknisiSelect(selectedId, selectedNama) {
+  const list = allTeknisi || [];
+  const nama = String(selectedNama || "").trim().toLowerCase();
+  const cocok = list.find(
+    (u) =>
+      Number(u.id) === Number(selectedId) ||
+      (nama && String(u.nama_lengkap || "").trim().toLowerCase() === nama)
+  );
+  const targetId = cocok ? Number(cocok.id) : 0;
+
+  return (
+    `<option value="">-- Belum ditugaskan --</option>` +
+    list
+      .map(
+        (u) =>
+          `<option value="${u.id}" ${Number(u.id) === targetId ? "selected" : ""}>${escapeHtmlTiket(
+            u.nama_lengkap || u.username
+          )}${u.role && u.role !== "Teknisi" ? ` • ${escapeHtmlTiket(u.role)}` : ""}</option>`
+      )
+      .join("")
+  );
 }
 
 function openCreateTiketGangguanForm(prefillPelanggan = null) {
@@ -1236,7 +1276,9 @@ function openCreateTiketGangguanForm(prefillPelanggan = null) {
           </div>
           <div class="col-6 col-md-4">
             <label class="form-label">Teknisi Ditugaskan</label>
-            <input type="text" id="tgg-teknisi" class="form-control cap-case-input" placeholder="Nama Teknisi">
+            <select id="tgg-teknisi-id" class="form-select">
+              ${opsiTeknisiSelect(null, "")}
+            </select>
           </div>
 
           <div class="col-12 col-md-6">
@@ -1292,7 +1334,7 @@ async function submitCreateTiketGangguan(e) {
       koordinat: document.getElementById("tgg-koordinat").value.trim(),
       kategori: document.getElementById("tgg-kategori").value,
       prioritas: document.getElementById("tgg-prioritas").value,
-      teknisi: toCapitalizedCaseTiket(document.getElementById("tgg-teknisi").value.trim()),
+      teknisi_id: document.getElementById("tgg-teknisi-id").value || null,
       keluhan: document.getElementById("tgg-keluhan").value.trim(),
     };
     const res = await apiFetch("/api/tiket/gangguan", {
@@ -1342,10 +1384,16 @@ function openUpdateTiketGangguanModal(id) {
           <option value="Diproses" ${t.status === "Diproses" ? "selected" : ""}>Diproses (Teknisi Menuju Lokasi)</option>
           <option value="Selesai" ${t.status === "Selesai" ? "selected" : ""}>Selesai</option>
         </select>
+        <div class="small text-muted-custom mt-1">
+          <i class="bi bi-stopwatch me-1"></i>Target SLA: respon ${Number(t.target_respon_menit || 120)} menit • selesai ${Number(t.target_selesai_menit || 1440)} menit
+          ${t.sla_status === "Terlambat" ? '<span class="badge bg-rose-soft text-rose ms-1">Terlambat</span>' : ""}
+        </div>
       </div>
       <div class="mb-3">
         <label class="form-label">Teknisi Bertugas</label>
-        <input type="text" id="utgg-teknisi" class="form-control cap-case-input" value="${escapeHtmlTiket(toCapitalizedCaseTiket(t.teknisi || ""))}" placeholder="Nama Teknisi">
+        <select id="utgg-teknisi-id" class="form-select">
+          ${opsiTeknisiSelect(t.teknisi_id, t.teknisi)}
+        </select>
       </div>
       <div class="mb-3">
         <label class="form-label">Catatan Tindakan / Solusi Lapangan</label>
@@ -1365,7 +1413,7 @@ async function submitUpdateTiketGangguan(e, id) {
   try {
     const payload = {
       status: document.getElementById("utgg-status").value,
-      teknisi: toCapitalizedCaseTiket(document.getElementById("utgg-teknisi").value.trim()),
+      teknisi_id: document.getElementById("utgg-teknisi-id").value || null,
       tindakan: document.getElementById("utgg-tindakan").value.trim(),
     };
     const res = await apiFetch(`/api/tiket/gangguan/${id}`, {

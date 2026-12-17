@@ -427,6 +427,23 @@ function startCronJobs() {
     { timezone: 'Asia/Jakarta' }
   );
   logger.info({ intervalMenit }, 'Penjadwalan pemantauan router & pelanggan offline aktif');
+
+  // Pemeriksaan SLA tiket tiap 5 menit: tandai tiket yang melewati target
+  // dan kirim notifikasi WA sekali per tiket ke nomor CS/Admin tenant.
+  cron.schedule(
+    '*/5 * * * *',
+    async () => {
+      try {
+        const { prosesSlaSemuaTenant } = require('./sla.service');
+        const res = await prosesSlaSemuaTenant();
+        if (res.terlambat > 0) logger.info(res, 'Pemeriksaan SLA tiket selesai');
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron SLA tiket gagal');
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info('Penjadwalan pemeriksaan SLA tiket aktif (tiap 5 menit)');
 }
 
 module.exports = {
