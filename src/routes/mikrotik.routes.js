@@ -4,6 +4,7 @@ const mt = require('../services/mikrotik.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
+const crypto = require('../services/crypto.service');
 
 const router = express.Router();
 
@@ -49,6 +50,8 @@ router.post('/routers', requireAuth, requirePermission('sec-mikrotik'), requireR
     const hostClean = mt.normalisasiUrlRestMikrotik(host_url);
     const userClean = String(api_user || '').trim();
     const passClean = String(api_pass || '').trim();
+    // Enkripsi password sebelum disimpan (nilai di DB tidak terbaca plaintext)
+    const passTersimpan = crypto.encrypt(passClean);
 
     if (!nama_router || !hostClean || !userClean || !passClean) {
       return res.status(400).json({ ok: false, error: 'Nama Router, Host URL, Username, dan Password API wajib diisi.' });
@@ -67,7 +70,7 @@ router.post('/routers', requireAuth, requirePermission('sec-mikrotik'), requireR
         String(nama_router).trim(),
         hostClean,
         userClean,
-        passClean,
+        passTersimpan,
         String(isolir_profile || 'PROFIL-ISOLIR').trim(),
         Boolean(is_primary),
         sync_enabled !== false,
@@ -95,7 +98,11 @@ router.put('/routers/:id', requireAuth, requirePermission('sec-mikrotik'), requi
 
     const old = existing.rows[0];
     const hostClean = host_url ? mt.normalisasiUrlRestMikrotik(host_url) : old.host_url;
-    const passFinal = api_pass && String(api_pass).trim() !== '' ? String(api_pass).trim() : old.api_pass;
+    // Jika password baru dikirim, enkripsi; jika kosong, pertahankan nilai lama.
+    const passFinal =
+      api_pass && String(api_pass).trim() !== ''
+        ? crypto.encrypt(String(api_pass).trim())
+        : old.api_pass;
 
     if (is_primary) {
       await db.query('UPDATE mikrotik_routers SET is_primary = FALSE WHERE tenant_id = $1', [req.user.tenant_id]);

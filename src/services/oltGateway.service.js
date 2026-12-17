@@ -1,6 +1,7 @@
 // File: src/services/oltGateway.service.js
 const net = require("net");
 const db = require("../config/db");
+const _crypto = require("./crypto.service");
 
 // Antrean eksekusi sekuensial per OLT (mencegah bentrok sesi Telnet/HTTP pada OLT 2-PON & 8-PON)
 const oltQueues = new Map();
@@ -120,7 +121,7 @@ function runTelnetCommands(olt, commands = [], timeoutMs = 7000) {
     const host = String(olt.ip_address || "").trim();
     const port = Number(olt.port_koneksi) || 23;
     const user = String(olt.username || "admin");
-    const pass = String(olt.password_enc || "");
+    const pass = String(_crypto.decrypt(olt.password_enc || ""));
 
     const socket = new net.Socket();
     let buffer = "";

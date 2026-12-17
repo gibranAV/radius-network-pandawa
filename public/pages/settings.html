@@ -159,4 +159,58 @@
             </div>
         </div>
     </div>
+
+    <!-- 3. BACKUP DATABASE -->
+    <div class="row g-3 mt-1">
+        <div class="col-12">
+            <div class="surface-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-rose-soft text-rose rounded-2 px-2 py-1"><i class="bi bi-database-fill-down"></i></span>
+                        <span class="small fw-800 text-uppercase tracking-wide">3. Backup Database</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary-solid" onclick="jalankanBackupSekarang()" id="btn-backup-now">
+                        <i class="bi bi-download me-1"></i>Backup Sekarang
+                    </button>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded-3 border text-center">
+                            <div class="small text-muted-custom">Jadwal</div>
+                            <div class="fw-700 small mono-num" id="bkp-jadwal">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded-3 border text-center">
+                            <div class="small text-muted-custom">Status</div>
+                            <div class="fw-700 small" id="bkp-status">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded-3 border text-center">
+                            <div class="small text-muted-custom">Lokasi Utama</div>
+                            <div class="fw-700 small text-truncate" id="bkp-lokasi">-</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2 rounded-3 border text-center">
+                            <div class="small text-muted-custom">Retensi</div>
+                            <div class="fw-700 small mono-num" id="bkp-retensi">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Backup otomatis berjalan setiap hari pukul 02.00 WIB. File disimpan di folder
+                    <strong id="bkp-lokasi-2">backup</strong> pada server. Untuk backup ke lokasi terpisah
+                    (disk lain / network share / folder OneDrive), atur <code>DB_BACKUP_DIR</code> dan
+                    <code>DB_BACKUP_DIR_2</code> di file <code>.env</code>.
+                </div>
+
+                <div id="bkp-hasil" class="small text-muted-custom mt-2 d-none"></div>
+            </div>
+        </div>
+    </div>
 </section>

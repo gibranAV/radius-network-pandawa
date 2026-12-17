@@ -2,6 +2,7 @@
 const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
+const _crypto = require('../services/crypto.service');
 const {
   ensureBillingSchema,
   getTodayWibIso,
@@ -48,7 +49,7 @@ function extractPppoeUser(pl) {
 }
 
 function extractPppoePass(pl) {
-  return String(pl.pppoe_pass || pl.password_pppoe || pl.password || '').trim();
+  return String(_crypto.decrypt(pl.pppoe_pass || pl.password_pppoe || pl.password || '')).trim();
 }
 
 function extractKodePelanggan(pl) {

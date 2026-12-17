@@ -144,6 +144,8 @@ async function startServer() {
     await ensureHotspotTables();
     await ensureTiketTables();
     await ensureAuditLogTable();
+    await require("./services/crypto.service").migrasiKredensial(db);
+    require("./services/backup.service").mulaiJadwalBackup();
     startCronJobs();
 
     const server = app.listen(PORT, () => {

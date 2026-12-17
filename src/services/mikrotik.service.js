@@ -1,6 +1,7 @@
 // File: src/services/mikrotik.service.js
 require('dotenv').config();
 const https = require('https');
+const _crypto = require('./crypto.service');
 
 // Router MikroTik umumnya memakai sertifikat self-signed pada service www-ssl.
 // Agar aplikasi tetap bisa terhubung TANPA mematikan verifikasi TLS untuk seluruh
@@ -36,11 +37,13 @@ function normalisasiUrlRestMikrotik(url) {
 }
 
 function getMikrotikConfigAktif(overrideCfg = null) {
-  if (!overrideCfg) return { ...runtimeConfig, writeEnabled: false };
+  if (!overrideCfg) {
+    return { ...runtimeConfig, pass: _crypto.decrypt(runtimeConfig.pass), writeEnabled: false };
+  }
   return {
     host: normalisasiUrlRestMikrotik(overrideCfg.host_url || overrideCfg.host || runtimeConfig.host),
     user: String(overrideCfg.api_user || overrideCfg.user || runtimeConfig.user).trim(),
-    pass: String(overrideCfg.api_pass || overrideCfg.pass || runtimeConfig.pass).trim(),
+    pass: String(_crypto.decrypt(overrideCfg.api_pass || overrideCfg.pass || runtimeConfig.pass) || '').trim(),
     isolirProfile: String(overrideCfg.isolir_profile || overrideCfg.isolirProfile || runtimeConfig.isolirProfile).trim(),
     enabled: overrideCfg.sync_enabled !== undefined ? Boolean(overrideCfg.sync_enabled) : runtimeConfig.enabled,
     // Kunci mode simulasi/read-only selama masa uji coba berdampingan dengan Apps Script lama
@@ -305,7 +308,7 @@ async function syncPelangganKeMikrotik(pelanggan, overrideCfg = null) {
     disabled: isDisabled ? 'true' : 'false',
     comment: `${pelanggan.kode_pelanggan || ''} - ${pelanggan.nama_pelanggan || pelanggan.nama_ktp || ''}`.trim(),
   };
-  if (pelanggan.pppoe_pass) payload.password = String(pelanggan.pppoe_pass).trim();
+  if (pelanggan.pppoe_pass) payload.password = String(_crypto.decrypt(pelanggan.pppoe_pass)).trim();
 
   let actionRes;
   if (existing) {

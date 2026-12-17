@@ -7,6 +7,21 @@ const { ensureBillingSchema, getTodayWibIso } = require('../services/cron.servic
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
+const crypto = require('../services/crypto.service');
+
+// Kredensial pelanggan yang tersimpan terenkripsi dibuka di sini
+// sebelum dikirim ke frontend / dipakai untuk sinkron MikroTik.
+function dekripsiKredensialPelanggan(row) {
+  if (!row) return row;
+  const salin = { ...row };
+  if (salin.pppoe_pass !== undefined && salin.pppoe_pass !== null) {
+    salin.pppoe_pass = crypto.decrypt(salin.pppoe_pass);
+  }
+  if (salin.password_secret !== undefined && salin.password_secret !== null) {
+    salin.password_secret = crypto.decrypt(salin.password_secret);
+  }
+  return salin;
+}
 
 const router = express.Router();
 router.use(requireAuth);
@@ -95,7 +110,7 @@ router.get('/', async (req, res) => {
     `;
 
     const result = await db.query(sql, params);
-    res.json({ ok: true, data: result.rows });
+    res.json({ ok: true, data: result.rows.map(dekripsiKredensialPelanggan) });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
@@ -265,6 +280,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
     const suffixIsp = String(brandTenant?.kode_isp || 'pandawa').toLowerCase();
     const pppoe_user = String(req.body.pppoe_user || `${slugNama}${nextNum}@${suffixIsp}`).trim();
     const pppoe_pass = String(req.body.pppoe_pass || `${suffixIsp}2026`).trim();
+    const pppoe_pass_simpan = crypto.encrypt(pppoe_pass);
     const latLng = parseLatLngFromBody(req.body);
 
     // Simpan pelanggan + tagihan awal dalam SATU transaksi agar tidak ada
@@ -308,8 +324,8 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
         port_odp,
         pppoe_user,
         pppoe_user,
-        pppoe_pass,
-        pppoe_pass,
+        pppoe_pass_simpan,
+        pppoe_pass_simpan,
         tgl_pasang,
         tgl_jatuh_tempo,
         diskon,
@@ -367,7 +383,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
     res.json({
       ok: true,
       message: `Pelanggan ${nama_ktp} (${kode_pelanggan}) berhasil disimpan.`,
-      data: { ...newPelanggan, nama_pelanggan: newPelanggan.nama_ktp },
+      data: { ...dekripsiKredensialPelanggan(newPelanggan), nama_pelanggan: newPelanggan.nama_ktp },
       mikrotik_sync: mtSync,
     });
   } catch (err) {
@@ -408,7 +424,11 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
       req.body.odp_id !== undefined ? (req.body.odp_id ? Number(req.body.odp_id) : null) : old.odp_id || old.id_odp;
     const router_id = req.body.router_id ? Number(req.body.router_id) : old.router_id;
     const pppoe_user = req.body.pppoe_user ? String(req.body.pppoe_user).trim() : old.pppoe_user || old.id_secret;
-    const pppoe_pass = req.body.pppoe_pass ? String(req.body.pppoe_pass).trim() : old.pppoe_pass || old.password_secret;
+    // Jika password baru dikirim, enkripsi; jika tidak, pertahankan nilai lama
+    // (yang sudah tersimpan terenkripsi).
+    const pppoe_pass = req.body.pppoe_pass
+      ? crypto.encrypt(String(req.body.pppoe_pass).trim())
+      : old.pppoe_pass || old.password_secret;
     const tgl_pasang = req.body.tgl_pasang ? String(req.body.tgl_pasang).split('T')[0] : old.tgl_pasang;
     const tgl_jatuh_tempo = req.body.tgl_jatuh_tempo ? Number(req.body.tgl_jatuh_tempo) : old.tgl_jatuh_tempo;
     const diskon = req.body.diskon !== undefined ? Number(req.body.diskon) : Number(old.diskon || 0);
@@ -494,7 +514,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
     res.json({
       ok: true,
       message: `Data pelanggan ${nama_ktp} berhasil diperbarui.`,
-      data: { ...updated.rows[0], nama_pelanggan: updated.rows[0].nama_ktp },
+      data: { ...dekripsiKredensialPelanggan(updated.rows[0]), nama_pelanggan: updated.rows[0].nama_ktp },
       mikrotik_sync: mtSync,
     });
   } catch (err) {
@@ -608,6 +628,7 @@ router.post('/import-mikrotik', requireRole('Super Admin'), async (req, res) => 
       const idPsb = 'PSB-' + String(seq).padStart(4, '0');
       const namaKtp = String(sec.comment || pppoeUser).trim().toUpperCase();
       const pppoePass = String(sec.password || '');
+      const pppoePassSimpan = crypto.encrypt(pppoePass);
 
       await db.query(
         `INSERT INTO pelanggan (
@@ -627,8 +648,8 @@ router.post('/import-mikrotik', requireRole('Super Admin'), async (req, res) => 
           paketObj ? paketObj.nama_paket : null,
           pppoeUser,
           pppoeUser,
-          pppoePass,
-          pppoePass,
+          pppoePassSimpan,
+          pppoePassSimpan,
           status,
           status,
         ]

@@ -6,6 +6,21 @@ const { getBranding } = require('../services/tenant.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
+const crypto = require('../services/crypto.service');
+
+// Kredensial pelanggan terenkripsi di DB; dibuka di sini sebelum dikirim
+// ke frontend atau dipakai sinkron MikroTik.
+function dekripsiKredensialPsb(row) {
+  if (!row) return row;
+  const salin = { ...row };
+  if (salin.pppoe_pass !== undefined && salin.pppoe_pass !== null) {
+    salin.pppoe_pass = crypto.decrypt(salin.pppoe_pass);
+  }
+  if (salin.password_secret !== undefined && salin.password_secret !== null) {
+    salin.password_secret = crypto.decrypt(salin.password_secret);
+  }
+  return salin;
+}
 
 const router = express.Router();
 router.use(requireAuth);
@@ -134,19 +149,22 @@ router.get('/', async (req, res) => {
     `;
 
     const result = await db.query(sql, params);
-    const rows = result.rows.map((r) => ({
-      ...r,
-      catatan: JSON.stringify({
-        kriteria: r.kriteria || 'Pelanggan',
-        port_odp: r.port_odp || '',
-        patokan: r.deskripsi_alamat || '',
-        desa: r.desa_kelurahan || '',
-        kecamatan: r.kecamatan || '',
-        opm: r.redaman_opm || '',
-        sn_ont: r.sn_ont || '',
-        biaya_psb: r.biaya_psb ?? 0,
-      }),
-    }));
+    const rows = result.rows.map((r) => {
+      const terbuka = dekripsiKredensialPsb(r);
+      return {
+        ...terbuka,
+        catatan: JSON.stringify({
+          kriteria: r.kriteria || 'Pelanggan',
+          port_odp: r.port_odp || '',
+          patokan: r.deskripsi_alamat || '',
+          desa: r.desa_kelurahan || '',
+          kecamatan: r.kecamatan || '',
+          opm: r.redaman_opm || '',
+          sn_ont: r.sn_ont || '',
+          biaya_psb: r.biaya_psb ?? 0,
+        }),
+      };
+    });
 
     res.json({ ok: true, data: rows });
   } catch (err) {
@@ -194,6 +212,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
     const passDefault = `${suffixIsp}2026`;
     const pppoe_user = String(req.body.pppoe_user || req.body.id_secret || `${slugNama}${nextNum}@${suffixIsp}`).trim();
     const pppoe_pass = String(req.body.pppoe_pass || req.body.password_secret || passDefault).trim();
+    const pppoe_pass_simpan = crypto.encrypt(pppoe_pass);
 
     const cekSecret = await db.query(
       `SELECT nama_ktp FROM pelanggan
@@ -248,8 +267,8 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
         extra.port_odp,
         pppoe_user,
         pppoe_user,
-        pppoe_pass,
-        pppoe_pass,
+        pppoe_pass_simpan,
+        pppoe_pass_simpan,
         tgl_pasang,
         tgl_jatuh_tempo,
         diskon,
@@ -277,7 +296,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
     res.json({
       ok: true,
       message: `Data PSB ${nama_ktp} (${kode_pelanggan}) berhasil disimpan.${infoMode}`,
-      data: { ...newPsb, nama_pelanggan: newPsb.nama_ktp },
+      data: { ...dekripsiKredensialPsb(newPsb), nama_pelanggan: newPsb.nama_ktp },
       mikrotik_sync: mtSync,
     });
   } catch (err) {
@@ -318,7 +337,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         : old.pppoe_user || old.id_secret;
     const pppoe_pass =
       req.body.pppoe_pass || req.body.password_secret
-        ? String(req.body.pppoe_pass || req.body.password_secret).trim()
+        ? crypto.encrypt(String(req.body.pppoe_pass || req.body.password_secret).trim())
         : old.pppoe_pass || old.password_secret;
     const tgl_pasang = req.body.tgl_pasang || old.tgl_pasang;
     const tgl_jatuh_tempo = req.body.tgl_jatuh_tempo ? Number(req.body.tgl_jatuh_tempo) : old.tgl_jatuh_tempo;
@@ -419,7 +438,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
     res.json({
       ok: true,
       message: `Data PSB ${nama_ktp} berhasil diperbarui.${infoMode}`,
-      data: { ...updated.rows[0], nama_pelanggan: updated.rows[0].nama_ktp },
+      data: { ...dekripsiKredensialPsb(updated.rows[0]), nama_pelanggan: updated.rows[0].nama_ktp },
       mikrotik_sync: mtSync,
     });
   } catch (err) {
@@ -633,6 +652,7 @@ router.post('/import-excel', requireRole('Super Admin', 'Admin Billing', 'Teknis
       const noHp = String(r.no_hp || '').trim();
       const alamat = String(r.alamat || '').trim();
       const pppoePass = String(r.pppoe_pass || `${String((await getBranding(tenantId).catch(() => null))?.kode_isp || 'pandawa').toLowerCase()}2026`).trim();
+      const pppoePassSimpan = crypto.encrypt(pppoePass);
 
       const existRes = await db.query(
         `SELECT id FROM pelanggan
@@ -671,8 +691,8 @@ router.post('/import-excel', requireRole('Super Admin', 'Admin Billing', 'Teknis
               odpMatch ? odpMatch.id : null,
               odpMatch ? odpMatch.id : null,
               extra.port_odp,
-              pppoePass,
-              pppoePass,
+              pppoePassSimpan,
+              pppoePassSimpan,
               tglPasang,
               extra.redaman_opm,
               extra.sn_ont,
@@ -732,8 +752,8 @@ router.post('/import-excel', requireRole('Super Admin', 'Admin Billing', 'Teknis
           extra.port_odp,
           pppoeUser,
           pppoeUser,
-          pppoePass,
-          pppoePass,
+          pppoePassSimpan,
+          pppoePassSimpan,
           tglPasang,
           extra.redaman_opm,
           extra.sn_ont,
@@ -817,6 +837,7 @@ router.post('/import-mikrotik', requireRole('Super Admin'), async (req, res) => 
       const idPsb = 'PSB-' + String(seq).padStart(4, '0');
       const namaKtp = String(sec.comment || pppoeUser).trim().toUpperCase();
       const pppoePass = String(sec.password || '');
+      const pppoePassSimpan = crypto.encrypt(pppoePass);
 
       await db.query(
         `INSERT INTO pelanggan (
@@ -836,8 +857,8 @@ router.post('/import-mikrotik', requireRole('Super Admin'), async (req, res) => 
           paketObj ? paketObj.nama_paket : null,
           pppoeUser,
           pppoeUser,
-          pppoePass,
-          pppoePass,
+          pppoePassSimpan,
+          pppoePassSimpan,
           status,
           status,
         ]

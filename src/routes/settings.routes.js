@@ -4,6 +4,7 @@ const { requireAuth, requireRole } = require("../middlewares/auth");
 const { pesanAman } = require("../middlewares/pesanError");
 const { getBranding, updateTenantBranding } = require("../services/tenant.service");
 const waGateway = require("../services/waGateway.service");
+const backupSvc = require("../services/backup.service");
 
 const router = express.Router();
 
@@ -58,6 +59,32 @@ router.put("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/settings/backup/status - Status & jadwal backup database
+router.get("/backup/status", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    res.json({ ok: true, data: backupSvc.statusBackup() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// POST /api/settings/backup/jalankan - Jalankan backup manual sekarang
+router.post("/backup/jalankan", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const hasil = await backupSvc.jalankanBackupDb();
+    if (!hasil.ok) {
+      return res.status(500).json({ ok: false, error: hasil.error || "Backup gagal." });
+    }
+    res.json({
+      ok: true,
+      message: `Backup berhasil: ${hasil.file} (${Math.round(hasil.ukuran / 1024)} KB).`,
+      data: hasil,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

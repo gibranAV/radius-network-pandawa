@@ -5,6 +5,7 @@ const { requireAuth, requireRole } = require("../middlewares/auth");
 const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 const oltSvc = require("../services/oltGateway.service");
+const crypto = require("../services/crypto.service");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -76,7 +77,7 @@ router.post("/", requireRole("Super Admin", "Admin Billing", "Teknisi"), async (
     const protokol = String(req.body.protokol || "Telnet").trim();
     const port_koneksi = Number(req.body.port_koneksi || 23);
     const username = String(req.body.username || "admin").trim();
-    const password_enc = String(req.body.password || "").trim();
+    const password_enc = crypto.encrypt(String(req.body.password || "").trim());
     const uplink_mikrotik = String(req.body.uplink_mikrotik || "").trim();
     const catatan = String(req.body.catatan || "").trim();
 
@@ -142,7 +143,7 @@ router.put("/:id", requireRole("Super Admin", "Admin Billing", "Teknisi"), async
     const userFinal = req.body.username !== undefined ? String(req.body.username).trim() : old.username;
     const passFinal =
       req.body.password && String(req.body.password).trim() !== ""
-        ? String(req.body.password).trim()
+        ? crypto.encrypt(String(req.body.password).trim())
         : old.password_enc;
     const uplinkFinal =
       req.body.uplink_mikrotik !== undefined ? String(req.body.uplink_mikrotik).trim() : old.uplink_mikrotik;

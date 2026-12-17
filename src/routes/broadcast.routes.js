@@ -5,6 +5,7 @@ const waGateway = require("../services/waGateway.service");
 const { requireAuth, requireRole } = require("../middlewares/auth");
 const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
+const crypto = require("../services/crypto.service");
 
 // Seluruh endpoint broadcast wajib login. Pengelolaan gateway & template
 // dibatasi untuk Super Admin agar token WA tidak dapat diubah pihak lain.
@@ -131,7 +132,8 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
     // Pengaturan pengingat otomatis (opsional dalam payload yang sama)
     const remAktif = req.body.reminder_aktif === true || req.body.reminder_aktif === "true";
     const remHari = Math.min(30, Math.max(0, parseInt(req.body.reminder_hari_sebelum, 10) || 3));
-    const remJamMulai = Math.min(23, Math.max(0, parseInt(req.body.reminder_jam_mulai, 10) ?? 9));
+    const jamMulaiRaw = parseInt(req.body.reminder_jam_mulai, 10);
+    const remJamMulai = Math.min(23, Math.max(0, Number.isNaN(jamMulaiRaw) ? 9 : jamMulaiRaw));
     const remJamSelesai = Math.min(24, Math.max(remJamMulai + 1, parseInt(req.body.reminder_jam_selesai, 10) || 16));
     const remBatas = Math.min(500, Math.max(1, parseInt(req.body.reminder_batas_harian, 10) || 50));
 
@@ -142,6 +144,9 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
       const lama = await db.query("SELECT api_token FROM wa_settings WHERE id = 1");
       tokenFinal = lama.rows[0]?.api_token || "";
     }
+    // Enkripsi token sebelum disimpan (idempoten: nilai yang sudah terenkripsi
+    // tidak akan dienkripsi ulang).
+    tokenFinal = crypto.encrypt(tokenFinal);
 
     await db.query(
       `UPDATE wa_settings

@@ -191,7 +191,65 @@ function initSettingsPage() {
 
   if (_brandingCache) isiFormPengaturan(_brandingCache);
   else muatPengaturanTenant();
+
+  muatStatusBackup();
 }
+
+// ================= BACKUP DATABASE =================
+async function muatStatusBackup() {
+  try {
+    const res = await apiFetch("/api/settings/backup/status");
+    const d = res.data || {};
+    const set = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v;
+    };
+    set("bkp-jadwal", d.ekspresi ? `Setiap hari (${d.ekspresi})` : "-");
+    set("bkp-status", d.aktif ? "Aktif" : "Nonaktif");
+    set("bkp-lokasi", d.lokasiUtama || "backup");
+    set("bkp-lokasi-2", d.lokasiUtama || "backup");
+    set("bkp-retensi", d.retensiHari ? `${d.retensiHari} hari` : "-");
+  } catch (err) {
+    /* abaikan bila belum siap */
+  }
+}
+
+async function jalankanBackupSekarang() {
+  const btn = document.getElementById("btn-backup-now");
+  const hasil = document.getElementById("bkp-hasil");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Memproses...';
+  }
+  try {
+    const res = await apiFetch("/api/settings/backup/jalankan", { method: "POST" });
+    showToast(res.message || "Backup berhasil dibuat.");
+    if (hasil) {
+      hasil.classList.remove("d-none");
+      const d = res.data || {};
+      hasil.innerHTML = `
+        <i class="bi bi-check2-circle text-emerald me-1"></i>
+        Backup dibuat: <code>${String(d.file || "").replace(/</g, "&lt;")}</code>
+        (${Math.round((d.ukuran || 0) / 1024)} KB)${
+          d.fileZip ? ` • arsip <code>${String(d.fileZip).replace(/</g, "&lt;")}</code>` : ""
+        }`;
+    }
+  } catch (err) {
+    showToast(err.message || "Backup gagal.", "error");
+    if (hasil) {
+      hasil.classList.remove("d-none");
+      hasil.innerHTML = `<span class="text-rose"><i class="bi bi-x-circle me-1"></i>${String(err.message || "").replace(/</g, "&lt;")}</span>`;
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-download me-1"></i>Backup Sekarang';
+    }
+  }
+}
+
+window.muatStatusBackup = muatStatusBackup;
+window.jalankanBackupSekarang = jalankanBackupSekarang;
 
 window.muatPengaturanTenant = muatPengaturanTenant;
 window.simpanPengaturanTenant = simpanPengaturanTenant;

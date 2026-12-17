@@ -9,6 +9,7 @@ const {
   fetchLatestBaileysVersion,
 } = require("@whiskeysockets/baileys");
 const db = require("../config/db");
+const _crypto = require("./crypto.service");
 
 const AUTH_DIR = path.join(__dirname, "..", "..", "auth_info_baileys");
 
@@ -221,21 +222,25 @@ async function sinkronNamaIspTemplate(namaLama, namaBaru) {
 
 async function getWaSettings() {
   const res = await db.query("SELECT * FROM wa_settings WHERE id = 1");
-  return (
-    res.rows[0] || {
-      id: 1,
-      provider: "LINKED_DEVICE",
-      api_url: "",
-      api_token: "",
-      delay_min: 30,
-      delay_max: 60,
-      reminder_aktif: false,
-      reminder_hari_sebelum: 3,
-      reminder_jam_mulai: 9,
-      reminder_jam_selesai: 16,
-      reminder_batas_harian: 50,
-    }
-  );
+  if (res.rows.length > 0) {
+    const row = { ...res.rows[0] };
+    // Token di database terenkripsi; kembalikan nilai asli ke pemakai internal
+    row.api_token = _crypto.decrypt(row.api_token || "");
+    return row;
+  }
+  return {
+    id: 1,
+    provider: "LINKED_DEVICE",
+    api_url: "",
+    api_token: "",
+    delay_min: 30,
+    delay_max: 60,
+    reminder_aktif: false,
+    reminder_hari_sebelum: 3,
+    reminder_jam_mulai: 9,
+    reminder_jam_selesai: 16,
+    reminder_batas_harian: 50,
+  };
 }
 
 // ================= 2. DRIVER LINKED DEVICE (BAILEYS) =================
