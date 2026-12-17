@@ -464,6 +464,20 @@ router.delete('/:id', requireRole('Super Admin', 'Admin Billing'), async (req, r
       kasDisesuaikan = await sesuaikanRekapKasLangsung(tenantId, tagihan);
     }
 
+    // Hapus jejak pembayaran permanen milik pelanggan ini.
+    // Tanpa langkah ini, tren pendapatan 6 bulan di dashboard tetap
+    // menghitung nominal pelanggan yang sudah tidak ada.
+    let pembayaranDihapus = 0;
+    try {
+      const delBayar = await db.query(
+        'DELETE FROM pembayaran WHERE tenant_id = $1 AND pelanggan_id = $2',
+        [tenantId, id]
+      );
+      pembayaranDihapus = delBayar.rowCount || 0;
+    } catch (_) {
+      // Tabel pembayaran mungkin belum ada pada instalasi lama
+    }
+
     const del = await db.query('DELETE FROM pelanggan WHERE id = $1 AND tenant_id = $2 RETURNING nama_ktp', [
       id,
       tenantId,
@@ -476,7 +490,7 @@ router.delete('/:id', requireRole('Super Admin', 'Admin Billing'), async (req, r
       ok: true,
       message: `Data PSB ${del.rows[0].nama_ktp} berhasil dihapus (Port ODP kembali tersedia).${
         kasDisesuaikan ? ' Saldo kas telah disesuaikan.' : ''
-      }`,
+      }${pembayaranDihapus > 0 ? ` ${pembayaranDihapus} riwayat pembayaran dihapus.` : ''}`,
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });

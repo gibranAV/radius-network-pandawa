@@ -131,6 +131,23 @@ async function ensureBillingSchema() {
         CREATE INDEX IF NOT EXISTS idx_pembayaran_tanggal
           ON pembayaran (tenant_id, tgl_bayar DESC)
       `);
+      // Foreign key cascade: menghapus pelanggan otomatis menghapus
+      // riwayat pembayarannya, sehingga tren pendapatan tidak menghitung
+      // data pelanggan yang sudah tidak ada.
+      await db.query(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'pembayaran_pelanggan_fk'
+          ) THEN
+            DELETE FROM pembayaran p
+             WHERE NOT EXISTS (SELECT 1 FROM pelanggan pl WHERE pl.id = p.pelanggan_id);
+            ALTER TABLE pembayaran
+              ADD CONSTRAINT pembayaran_pelanggan_fk
+              FOREIGN KEY (pelanggan_id) REFERENCES pelanggan(id) ON DELETE CASCADE;
+          END IF;
+        END $$;
+      `);
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
