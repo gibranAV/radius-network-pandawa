@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('Super Admin'));
@@ -34,7 +35,7 @@ router.get('/', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -74,7 +75,7 @@ router.post('/', async (req, res) => {
 
     res.json({ ok: true, message: 'User baru berhasil ditambahkan.', data: insert.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -122,7 +123,7 @@ router.put('/:id', async (req, res) => {
 
     res.json({ ok: true, message: 'Data user berhasil diperbarui.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -141,7 +142,7 @@ router.delete('/:id', async (req, res) => {
     await db.query('DELETE FROM users WHERE id = $1 AND tenant_id = $2', [userId, req.user.tenant_id]);
     res.json({ ok: true, message: 'User berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -160,7 +161,7 @@ router.get('/audit-logs', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

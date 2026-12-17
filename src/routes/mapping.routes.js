@@ -3,6 +3,7 @@ const express = require("express");
 const db = require("../config/db");
 const mt = require("../services/mikrotik.service");
 const { requireAuth } = require("../middlewares/auth");
+const { pesanAman } = require("../middlewares/pesanError");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -172,7 +173,7 @@ router.get("/topology", async (req, res) => {
       pelanggan,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

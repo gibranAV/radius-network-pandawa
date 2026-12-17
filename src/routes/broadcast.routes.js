@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require("../config/db");
 const waGateway = require("../services/waGateway.service");
 const { requireAuth, requireRole } = require("../middlewares/auth");
+const { pesanAman } = require("../middlewares/pesanError");
 
 // Seluruh endpoint broadcast wajib login. Pengelolaan gateway & template
 // dibatasi untuk Super Admin agar token WA tidak dapat diubah pihak lain.
@@ -27,7 +28,7 @@ router.get("/templates", async (req, res) => {
     const result = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -60,7 +61,7 @@ router.post("/templates", async (req, res) => {
     const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
     res.json({ ok: true, message: "Template berhasil disimpan.", data: updated.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -75,7 +76,7 @@ router.post("/templates/reset", async (req, res) => {
       data: updated.rows,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -86,7 +87,7 @@ router.delete("/templates/:id", async (req, res) => {
     const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
     res.json({ ok: true, message: "Template dihapus.", data: updated.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -114,7 +115,7 @@ router.get("/status", async (req, res) => {
       logs: recentLogs.rows,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -157,7 +158,7 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
       settings: samarkanToken(updated),
     });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -167,7 +168,7 @@ router.post("/device/connect", requireRole("Super Admin"), async (req, res) => {
     const state = await waGateway.connectLinkedDevice();
     res.json({ ok: true, device: state });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -177,7 +178,7 @@ router.post("/device/logout", requireRole("Super Admin"), async (req, res) => {
     const state = await waGateway.logoutLinkedDevice();
     res.json({ ok: true, message: "Perangkat WhatsApp berhasil diputuskan.", device: state });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -188,7 +189,7 @@ router.post("/send-single", async (req, res) => {
     const result = await waGateway.dispatchSingleMessage(no_hp, pesan);
     res.json({ ok: true, message: `Pesan terkirim via ${result.provider}.` });
   } catch (err) {
-    res.status(400).json({ ok: false, message: err.message });
+    res.status(400).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -206,7 +207,7 @@ router.post("/blast", async (req, res) => {
       queued: count,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
@@ -216,7 +217,7 @@ router.post("/queue/clear", async (req, res) => {
     await db.query("DELETE FROM wa_queue WHERE status != 'PENDING'");
     res.json({ ok: true, message: "Riwayat log terkirim/gagal telah dibersihkan." });
   } catch (err) {
-    res.status(500).json({ ok: false, message: err.message });
+    res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 

@@ -5,6 +5,7 @@ const mt = require('../services/mikrotik.service');
 const { getBranding } = require('../services/tenant.service');
 const { ensureBillingSchema, getTodayWibIso } = require('../services/cron.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -94,7 +95,7 @@ router.get('/', async (req, res) => {
     const result = await db.query(sql, params);
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -145,7 +146,7 @@ router.get('/ppp-active', async (req, res) => {
       errors,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -291,7 +292,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
       mikrotik_sync: mtSync,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -418,7 +419,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
       mikrotik_sync: mtSync,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -462,7 +463,7 @@ router.post('/:id/status', requireRole('Super Admin', 'Admin Billing'), async (r
       mikrotik_sync: mtSync,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -564,7 +565,7 @@ router.post('/import-mikrotik', requireRole('Super Admin'), async (req, res) => 
       total_mikrotik: secrets.length,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

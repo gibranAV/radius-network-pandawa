@@ -11,6 +11,7 @@ const {
   prosesAutoIsolirHarian,
 } = require('../services/cron.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -418,7 +419,7 @@ router.get('/', async (req, res) => {
 
     res.json({ ok: true, data: merged });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -541,7 +542,7 @@ router.post('/setup-klien', requireRole('Super Admin', 'Admin Billing'), async (
       message: `Data & jatuh tempo ${extractNamaPelanggan(plg)} berhasil diterapkan.`,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -725,7 +726,7 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
       mikrotik: mikrotikInfo,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -796,7 +797,7 @@ router.post('/:pelangganId/nonaktif', requireRole('Super Admin', 'Admin Billing'
       mikrotik: mtRes,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -810,7 +811,7 @@ router.post('/run-auto-isolir', requireRole('Super Admin', 'Admin Billing'), asy
       data: result,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -824,7 +825,7 @@ router.post('/generate', requireRole('Super Admin', 'Admin Billing'), async (req
       data: result,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -884,7 +885,7 @@ router.get('/keuangan/summary', async (req, res) => {
       pelanggan: plgRes.rows[0],
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -947,7 +948,7 @@ router.get('/keuangan/cashflow', async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -983,7 +984,7 @@ router.post('/keuangan/cashflow', requireRole('Super Admin', 'Admin Billing'), a
 
     res.json({ ok: true, message: 'Transaksi kas berhasil dicatat.', data: insert.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1022,7 +1023,7 @@ router.put('/keuangan/cashflow/:id', requireRole('Super Admin', 'Admin Billing')
 
     res.json({ ok: true, message: 'Transaksi kas berhasil diperbarui.', data: updated.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1036,7 +1037,7 @@ router.delete('/keuangan/cashflow/:id', requireRole('Super Admin', 'Admin Billin
     ]);
     res.json({ ok: true, message: 'Catatan transaksi kas dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1071,7 +1072,7 @@ router.get('/keuangan/piutang', async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1150,7 +1151,7 @@ router.post('/keuangan/piutang', requireRole('Super Admin', 'Admin Billing'), as
 
     res.json({ ok: true, message: 'Data piutang/hutang berhasil dicatat.', data: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1237,7 +1238,7 @@ router.put('/keuangan/piutang/:id', requireRole('Super Admin', 'Admin Billing'),
 
     res.json({ ok: true, message: 'Data piutang/hutang diperbarui.', data: result.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1288,7 +1289,7 @@ router.patch('/keuangan/piutang/:id/lunasi', requireRole('Super Admin', 'Admin B
 
     res.json({ ok: true, message: `Pelunasan ${item.nama_pihak} berhasil dicatat.` });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -1302,7 +1303,7 @@ router.delete('/keuangan/piutang/:id', requireRole('Super Admin', 'Admin Billing
     ]);
     res.json({ ok: true, message: 'Catatan piutang/hutang dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

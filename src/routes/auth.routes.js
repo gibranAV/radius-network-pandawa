@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { getBranding } = require('../services/tenant.service');
 const { requireAuth, JWT_SECRET } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 
@@ -182,7 +183,7 @@ router.post('/login', async (req, res) => {
 
     res.json({ ok: true, token, user: tokenPayload });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

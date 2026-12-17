@@ -1,6 +1,7 @@
 // File: src/routes/settings.routes.js
 const express = require("express");
 const { requireAuth, requireRole } = require("../middlewares/auth");
+const { pesanAman } = require("../middlewares/pesanError");
 const { getBranding, updateTenantBranding } = require("../services/tenant.service");
 
 const router = express.Router();
@@ -11,7 +12,7 @@ router.get("/branding", async (req, res) => {
     const branding = await getBranding(1);
     res.json({ ok: true, data: branding });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -21,7 +22,7 @@ router.get("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
     const branding = await getBranding(req.user.tenant_id || 1);
     res.json({ ok: true, data: branding });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -35,7 +36,7 @@ router.put("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
       data: branding,
     });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+    res.status(400).json({ ok: false, error: pesanAman(err) });
   }
 });
 

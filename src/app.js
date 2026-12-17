@@ -4,6 +4,43 @@ const path = require("path");
 const cookieParser = require("cookie-parser");
 require("dotenv").config();
 
+// ============================================================
+// VALIDASI KONFIGURASI SAAT STARTUP
+// Menghentikan proses lebih awal jika variabel wajib belum diisi,
+// agar aplikasi tidak berjalan dengan konfigurasi setengah jadi.
+// ============================================================
+function validasiKonfigurasi() {
+  const wajib = ["DB_HOST", "DB_NAME", "DB_USER", "JWT_SECRET"];
+  const kosong = wajib.filter((k) => !String(process.env[k] || "").trim());
+
+  if (kosong.length > 0) {
+    console.error("\n[Konfigurasi] Variabel berikut wajib diisi di file .env:");
+    kosong.forEach((k) => console.error(`  - ${k}`));
+    console.error("\nSalin .env.example menjadi .env lalu lengkapi nilainya.\n");
+    process.exit(1);
+  }
+
+  const secret = String(process.env.JWT_SECRET || "").trim();
+  if (secret.length < 32) {
+    console.error("\n[Konfigurasi] JWT_SECRET terlalu pendek (minimal 32 karakter).");
+    console.error("Buat nilai acak dengan perintah:");
+    console.error('  node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))"\n');
+    process.exit(1);
+  }
+
+  const lemah = ["pandawa_secret_key_2026", "secret", "rahasia", "changeme", "123456"];
+  if (lemah.includes(secret.toLowerCase())) {
+    console.error("\n[Konfigurasi] JWT_SECRET masih memakai nilai contoh. Ganti dengan nilai acak.\n");
+    process.exit(1);
+  }
+
+  if (process.env.NODE_ENV === "production" && String(process.env.MT_WRITE_ENABLED).toLowerCase() === "true") {
+    console.warn("[Konfigurasi] PERHATIAN: MT_WRITE_ENABLED=true. Perubahan akan langsung diterapkan ke router.");
+  }
+}
+
+validasiKonfigurasi();
+
 const db = require("./config/db");
 const { router: authRoutes, ensureDefaultSuperAdmin } = require("./routes/auth.routes");
 const { router: mikrotikRoutes, ensurePrimaryRouterSeed } = require("./routes/mikrotik.routes");

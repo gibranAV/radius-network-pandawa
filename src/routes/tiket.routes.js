@@ -3,8 +3,27 @@ const express = require('express');
 const crypto = require('crypto');
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
+const { buatPembatasLaju } = require('../middlewares/rateLimit');
 
 const router = express.Router();
+
+// Pembatas laju untuk endpoint publik agar tidak dibanjiri request.
+// GET dibatasi lebih longgar karena klien mungkin membuka ulang halaman;
+// POST (kirim formulir) dibatasi ketat untuk mencegah spam pendaftaran.
+const batasPublikGet = buatPembatasLaju({
+  maks: 30,
+  jendelaMs: 5 * 60 * 1000,
+  pesan: 'Terlalu banyak permintaan. Mohon tunggu beberapa menit lalu coba lagi.',
+  kunci: (req) => String(req.params.token || ''),
+});
+
+const batasPublikPost = buatPembatasLaju({
+  maks: 5,
+  jendelaMs: 15 * 60 * 1000,
+  pesan: 'Terlalu banyak percobaan pengiriman formulir. Mohon tunggu 15 menit.',
+  kunci: (req) => String(req.params.token || ''),
+});
 
 const DRAFT_PSB_TTL_DAYS = 7;
 
@@ -111,7 +130,7 @@ async function ensureTiketTables() {
 // =========================================================================
 
 // GET /api/tiket/public/psb/:token - Validasi token & muat pilihan paket
-router.get('/public/psb/:token', async (req, res) => {
+router.get('/public/psb/:token', batasPublikGet, async (req, res) => {
   try {
     const token = String(req.params.token || '').trim();
     if (!token) return res.status(400).json({ ok: false, error: 'Token tidak valid.' });
@@ -160,12 +179,12 @@ router.get('/public/psb/:token', async (req, res) => {
       paket_list: pktRes.rows,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
 // POST /api/tiket/public/psb/:token - Klien mengirim formulir pemasangan baru
-router.post('/public/psb/:token', async (req, res) => {
+router.post('/public/psb/:token', batasPublikPost, async (req, res) => {
   try {
     const token = String(req.params.token || '').trim();
     const tRes = await db.query(
@@ -243,7 +262,7 @@ router.post('/public/psb/:token', async (req, res) => {
       data: upd.rows[0],
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -273,7 +292,7 @@ router.get('/psb', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -305,7 +324,7 @@ router.post('/psb', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), asyn
       data: ins.rows[0],
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -378,7 +397,7 @@ router.put('/psb/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), a
 
     res.json({ ok: true, message: 'Tiket PSB berhasil diperbarui.', data: upd.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -389,7 +408,7 @@ router.delete('/psb/:id', requireRole('Super Admin', 'Admin Billing'), async (re
     await db.query('DELETE FROM tiket_psb WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     res.json({ ok: true, message: 'Tiket PSB berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -405,7 +424,7 @@ router.get('/gangguan', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -462,7 +481,7 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
       data: ins.rows[0],
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -495,7 +514,7 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
 
     res.json({ ok: true, message: `Tiket ${old.kode_tiket} diperbarui (${status}).`, data: upd.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -506,7 +525,7 @@ router.delete('/gangguan/:id', requireRole('Super Admin', 'Admin Billing'), asyn
     await db.query('DELETE FROM tiket_gangguan WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     res.json({ ok: true, message: 'Tiket gangguan berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 
@@ -287,7 +288,7 @@ router.get('/profiles', requireAuth, async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -379,7 +380,7 @@ router.post('/profiles', requireAuth, async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -413,7 +414,7 @@ router.delete('/profiles/:id', requireAuth, async (req, res) => {
     ]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -446,7 +447,7 @@ router.get('/vouchers', requireAuth, async (req, res) => {
 
     res.json({ ok: true, data: rowsRes.rows, summary: statRes.rows[0] || {} });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -546,7 +547,7 @@ router.post('/vouchers/generate', requireAuth, async (req, res) => {
 
     res.json({ ok: true, batch_kode: batchKode, count: generated.length });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -577,7 +578,7 @@ router.delete('/vouchers/:id', requireAuth, async (req, res) => {
     ]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -607,7 +608,7 @@ router.delete('/vouchers/batch/:batchKode', requireAuth, async (req, res) => {
     ]);
     res.json({ ok: true, deleted: vRes.rows.length });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -639,7 +640,7 @@ router.get('/cashflow', requireAuth, async (req, res) => {
       summary: { total_masuk, total_keluar, saldo_bersih: total_masuk - total_keluar },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -667,7 +668,7 @@ router.post('/cashflow', requireAuth, async (req, res) => {
     );
     res.json({ ok: true, kode_trx: kodeTrx });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -679,7 +680,7 @@ router.delete('/cashflow/:id', requireAuth, async (req, res) => {
     ]);
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -694,7 +695,7 @@ router.get('/settings', requireAuth, async (req, res) => {
     const result = await db.query('SELECT * FROM hotspot_settings WHERE tenant_id = $1', [req.user.tenant_id]);
     res.json({ ok: true, data: result.rows[0] || {} });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -776,7 +777,7 @@ router.put('/settings', requireAuth, async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

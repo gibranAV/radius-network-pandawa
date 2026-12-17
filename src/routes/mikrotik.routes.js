@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ router.get('/routers', requireAuth, async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -74,7 +75,7 @@ router.post('/routers', requireAuth, requireRole('Super Admin'), async (req, res
 
     res.json({ ok: true, message: 'NAS Router baru berhasil ditambahkan.', data: insert.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -119,7 +120,7 @@ router.put('/routers/:id', requireAuth, requireRole('Super Admin'), async (req, 
 
     res.json({ ok: true, message: 'Konfigurasi NAS Router diperbarui.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -137,7 +138,7 @@ router.delete('/routers/:id', requireAuth, requireRole('Super Admin'), async (re
     await db.query('DELETE FROM mikrotik_routers WHERE id = $1 AND tenant_id = $2', [routerId, req.user.tenant_id]);
     res.json({ ok: true, message: 'NAS Router berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -159,7 +160,7 @@ router.get('/dashboard', requireAuth, async (req, res) => {
       data,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

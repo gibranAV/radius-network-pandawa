@@ -4,6 +4,7 @@ const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -32,7 +33,7 @@ router.get('/paket', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -69,7 +70,7 @@ router.post('/paket', requireRole('Super Admin', 'Admin Billing'), async (req, r
 
     res.json({ ok: true, message: 'Paket berhasil ditambahkan.', data: insert.rows[0], mikrotik_sync: syncResults });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -101,7 +102,7 @@ router.put('/paket/:id', requireRole('Super Admin', 'Admin Billing'), async (req
     const syncResults = rateFinal ? await broadcastPaketKeSemuaRouter(req.user.tenant_id, profFinal, rateFinal) : [];
     res.json({ ok: true, message: 'Paket berhasil diperbarui.', mikrotik_sync: syncResults });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -115,7 +116,7 @@ router.delete('/paket/:id', requireRole('Super Admin'), async (req, res) => {
     await db.query('DELETE FROM paket_layanan WHERE id = $1 AND tenant_id = $2', [id, req.user.tenant_id]);
     res.json({ ok: true, message: 'Paket berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -199,7 +200,7 @@ router.post('/paket/import-mikrotik', requireRole('Super Admin', 'Admin Billing'
       summary: { baru, diperbarui, dilewati },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -213,7 +214,7 @@ router.get('/mikrotik-profiles', async (req, res) => {
     const profiles = await mt.getDaftarProfileMikrotik(rRes.rows[0] || null);
     res.json({ ok: true, data: profiles });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -238,7 +239,7 @@ router.get('/infra', async (req, res) => {
     );
     res.json({ ok: true, data: result.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -286,7 +287,7 @@ router.post('/infra', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), as
     );
     res.json({ ok: true, message: 'Data infrastruktur berhasil ditambahkan.', data: insert.rows[0] });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -365,7 +366,7 @@ router.put('/infra/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
       synced_pelanggan: touchPlg.rowCount,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -379,7 +380,7 @@ router.delete('/infra/:id', requireRole('Super Admin'), async (req, res) => {
     await db.query('DELETE FROM infrastruktur WHERE id = $1 AND tenant_id = $2', [id, req.user.tenant_id]);
     res.json({ ok: true, message: 'Data infrastruktur berhasil dihapus.' });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 

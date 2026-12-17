@@ -2,6 +2,7 @@
 const express = require("express");
 const db = require("../config/db");
 const { requireAuth, requireRole } = require("../middlewares/auth");
+const { pesanAman } = require("../middlewares/pesanError");
 const oltSvc = require("../services/oltGateway.service");
 
 const router = express.Router();
@@ -57,7 +58,7 @@ router.get("/", async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -116,7 +117,7 @@ router.post("/", requireRole("Super Admin", "Admin Billing", "Teknisi"), async (
       data: { ...createdOlt, status_koneksi: probe.status },
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -171,7 +172,7 @@ router.put("/:id", requireRole("Super Admin", "Admin Billing", "Teknisi"), async
 
     res.json({ ok: true, message: `Konfigurasi ${namaFinal} berhasil diperbarui.` });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -186,7 +187,7 @@ router.delete("/:id", requireRole("Super Admin"), async (req, res) => {
     await db.query("DELETE FROM olts WHERE id = $1 AND tenant_id = $2", [id, tenantId]);
     res.json({ ok: true, message: "Perangkat OLT berhasil dihapus." });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -200,7 +201,7 @@ router.post("/:id/test-connection", async (req, res) => {
     const probe = await oltSvc.testOltConnection(oltRes.rows[0]);
     res.json({ ok: probe.ok, message: probe.message, status: probe.status, error: probe.ok ? null : probe.message });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -230,7 +231,7 @@ router.post("/sync-onus", async (req, res) => {
       message: `Sinkronisasi selesai: ${onlineOlt}/${oltsRes.rows.length} OLT online, ${matched} ONU pelanggan tersinkron.`,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -261,7 +262,7 @@ router.get("/onus", async (req, res) => {
 
     res.json({ ok: true, data: rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -327,7 +328,7 @@ router.post("/onus", requireRole("Super Admin", "Admin Billing", "Teknisi"), asy
       data: upsert.rows[0],
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -378,7 +379,7 @@ router.post("/onus/:id/sync-name", requireRole("Super Admin", "Admin Billing", "
 
     res.json({ ok: true, message: pushRes.message, formattedName: pushRes.formattedName });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -440,7 +441,7 @@ router.post("/sync-names-bulk", requireRole("Super Admin", "Admin Billing", "Tek
       message: `Sinkronisasi nama ke OLT selesai: ${sukses} berhasil${gagal ? `, ${gagal} gagal/offline` : ""}.`,
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -475,7 +476,7 @@ router.post("/onus/:id/reboot", requireRole("Super Admin", "Admin Billing", "Tek
     if (!rbRes.ok) return res.status(400).json({ ok: false, error: rbRes.error });
     res.json({ ok: true, message: rbRes.message });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -487,7 +488,7 @@ router.delete("/onus/:id", requireRole("Super Admin", "Teknisi"), async (req, re
     ]);
     res.json({ ok: true, message: "Entri ONU berhasil dihapus dari monitoring." });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -507,7 +508,7 @@ router.get("/pon-mapping", async (req, res) => {
     );
     res.json({ ok: true, data: odpRes.rows });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
@@ -540,7 +541,7 @@ router.put("/pon-mapping/:odpId", requireRole("Super Admin", "Admin Billing", "T
 
     res.json({ ok: true, message: "Pemetaan ODP ke Port PON OLT berhasil disimpan." });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: pesanAman(err) });
   }
 });
 
