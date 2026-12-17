@@ -441,6 +441,18 @@ router.post('/setup-klien', requireRole('Super Admin', 'Admin Billing'), async (
     if (plgRes.rows.length === 0) return res.status(404).json({ ok: false, error: 'Pelanggan tidak ditemukan.' });
     const plg = plgRes.rows[0];
 
+    // Klien Freedom adalah akses gratis: tidak boleh dibuatkan tagihan.
+    if (String(plg.kriteria || '').trim().toLowerCase() === 'freedom') {
+      await db.query('DELETE FROM billing_pelanggan WHERE tenant_id = $1 AND pelanggan_id = $2', [
+        tenantId,
+        pelangganId,
+      ]);
+      return res.json({
+        ok: true,
+        message: `Pelanggan ${extractNamaPelanggan(plg)} berkriteria Freedom (gratis) — tidak dibuatkan tagihan.`,
+      });
+    }
+
     const tipeBilling =
       req.body.tipe_billing === 'Fixed Billing' ? 'Fixed Billing' : 'Anniversary Billing';
     const tglPasangInput = normalizeDateIsoWib(req.body.tgl_pasang);
@@ -563,6 +575,19 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
     ]);
     if (plgRes.rows.length === 0) return res.status(404).json({ ok: false, error: 'Pelanggan tidak ditemukan.' });
     const plg = plgRes.rows[0];
+
+    // Klien Freedom adalah akses gratis: tidak ditagih dan tagihan lama dibersihkan.
+    if (String(plg.kriteria || '').trim().toLowerCase() === 'freedom') {
+      await db.query('DELETE FROM billing_pelanggan WHERE tenant_id = $1 AND pelanggan_id = $2', [
+        tenantId,
+        pelangganId,
+      ]);
+      return res.json({
+        ok: true,
+        conflict: false,
+        message: `Pelanggan ${extractNamaPelanggan(plg)} berkriteria Freedom (gratis) — tagihan dihapus, tidak ditagih.`,
+      });
+    }
 
     let pk = {};
     if (plg.paket_id) {

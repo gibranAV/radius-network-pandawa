@@ -97,14 +97,18 @@ router.get("/ringkasan", async (req, res) => {
     }
 
     // 3. Tagihan jatuh tempo / isolir
+    // Klien Freedom (gratis) tidak punya tagihan — dikecualikan lewat JOIN.
     if (boleh("sec-billing")) {
       try {
         const r = await db.query(
           `SELECT
-             COUNT(*) FILTER (WHERE LOWER(status_bayar) = 'isolir')::int AS isolir,
-             COUNT(*) FILTER (WHERE LOWER(status_bayar) IN ('belum bayar','akan jatuh tempo','jatuh tempo hari ini'))::int AS belum,
-             COALESCE(SUM(total_tagihan) FILTER (WHERE LOWER(status_bayar) = 'belum bayar'), 0) AS nilai_belum
-           FROM billing_pelanggan WHERE tenant_id = $1`,
+             COUNT(*) FILTER (WHERE LOWER(b.status_bayar) = 'isolir')::int AS isolir,
+             COUNT(*) FILTER (WHERE LOWER(b.status_bayar) IN ('belum bayar','akan jatuh tempo','jatuh tempo hari ini'))::int AS belum,
+             COALESCE(SUM(b.total_tagihan) FILTER (WHERE LOWER(b.status_bayar) = 'belum bayar'), 0) AS nilai_belum
+           FROM billing_pelanggan b
+           LEFT JOIN pelanggan p ON p.id = b.pelanggan_id AND p.tenant_id = b.tenant_id
+          WHERE b.tenant_id = $1
+            AND LOWER(TRIM(COALESCE(p.kriteria, ''))) <> 'freedom'`,
           [tenantId]
         );
         const d = r.rows[0];

@@ -415,6 +415,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
     const deskripsi_alamat =
       req.body.deskripsi_alamat !== undefined ? String(req.body.deskripsi_alamat).trim() : old.deskripsi_alamat || '';
     const kriteria = req.body.kriteria ? String(req.body.kriteria).trim() : old.kriteria || 'Pelanggan';
+    const jadiFreedom = kriteria.trim().toLowerCase() === 'freedom';
     const port_odp = req.body.port_odp !== undefined ? String(req.body.port_odp).trim() : old.port_odp || '';
     const redaman_opm =
       req.body.redaman_opm !== undefined ? String(req.body.redaman_opm).trim() : old.redaman_opm || '';
@@ -502,6 +503,12 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
 
     const routerCfg = await getRouterConfigForPelanggan(tenantId, router_id);
 
+    // Jika pelanggan diubah menjadi Freedom (gratis), tagihannya harus dibersihkan
+    // agar tidak muncul di notifikasi, dashboard, atau pengingat WA.
+    if (jadiFreedom) {
+      await db.query('DELETE FROM billing_pelanggan WHERE tenant_id = $1 AND pelanggan_id = $2', [tenantId, id]).catch(() => {});
+    }
+
     const mtSync = await mt.syncPelangganKeMikrotik(
       {
         ...updated.rows[0],
@@ -513,7 +520,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
 
     res.json({
       ok: true,
-      message: `Data pelanggan ${nama_ktp} berhasil diperbarui.`,
+      message: `Data pelanggan ${nama_ktp} berhasil diperbarui.${jadiFreedom ? ' Kriteria Freedom: akses gratis, tagihan dibersihkan.' : ''}`,
       data: { ...dekripsiKredensialPelanggan(updated.rows[0]), nama_pelanggan: updated.rows[0].nama_ktp },
       mikrotik_sync: mtSync,
     });

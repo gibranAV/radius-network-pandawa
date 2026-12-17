@@ -129,6 +129,7 @@ async function susunAntreanPengingat(tenantId = 1, opsi = {}) {
       WHERE b.tenant_id = $1
         AND p.tenant_id = $1
         AND LOWER(COALESCE(b.status_bayar, '')) NOT IN ('lunas', 'nonaktif')
+        AND LOWER(TRIM(COALESCE(p.kriteria, ''))) <> 'freedom'
         AND COALESCE(p.status, p.status_layanan, 'Aktif') <> 'Putus'
         AND COALESCE(p.no_hp, '') <> ''
         AND COALESCE(b.jatuh_tempo, (date_trunc('month', CURRENT_DATE) + interval '1 month - 1 day')::date)

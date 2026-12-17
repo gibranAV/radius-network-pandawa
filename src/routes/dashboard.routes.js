@@ -15,15 +15,18 @@ router.get("/ringkasan", async (req, res) => {
     const tenantId = req.user.tenant_id || 1;
 
     // 1. ARPU & tingkat penagihan periode berjalan
+    // Klien Freedom (gratis) tidak punya tagihan — dikecualikan lewat JOIN.
     const billing = await db.query(
       `SELECT
          COUNT(*)::int AS total_tagihan,
-         COUNT(*) FILTER (WHERE LOWER(COALESCE(status_bayar, '')) = 'lunas')::int AS jumlah_lunas,
-         COUNT(*) FILTER (WHERE LOWER(COALESCE(status_bayar, '')) = 'isolir')::int AS jumlah_isolir,
-         COALESCE(SUM(total_tagihan) FILTER (WHERE LOWER(COALESCE(status_bayar, '')) = 'lunas'), 0) AS nilai_lunas,
-         COALESCE(SUM(total_tagihan) FILTER (WHERE LOWER(COALESCE(status_bayar, '')) <> 'lunas'), 0) AS nilai_belum
-       FROM billing_pelanggan
-       WHERE tenant_id = $1`,
+         COUNT(*) FILTER (WHERE LOWER(COALESCE(b.status_bayar, '')) = 'lunas')::int AS jumlah_lunas,
+         COUNT(*) FILTER (WHERE LOWER(COALESCE(b.status_bayar, '')) = 'isolir')::int AS jumlah_isolir,
+         COALESCE(SUM(b.total_tagihan) FILTER (WHERE LOWER(COALESCE(b.status_bayar, '')) = 'lunas'), 0) AS nilai_lunas,
+         COALESCE(SUM(b.total_tagihan) FILTER (WHERE LOWER(COALESCE(b.status_bayar, '')) <> 'lunas'), 0) AS nilai_belum
+       FROM billing_pelanggan b
+       LEFT JOIN pelanggan p ON p.id = b.pelanggan_id AND p.tenant_id = b.tenant_id
+       WHERE b.tenant_id = $1
+         AND LOWER(TRIM(COALESCE(p.kriteria, ''))) <> 'freedom'`,
       [tenantId]
     );
     const b = billing.rows[0] || {};
