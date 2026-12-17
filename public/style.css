@@ -2,35 +2,69 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f4f7fb;
+
+  /* ================= PALET MONOKROM HANGAT ================= */
+  --bg-canvas: #f6f4f0;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --bg-input: #f8fafc;
-  --text-main: #0f172a;
-  --text-muted: #64748b;
-  --border-color: rgba(15, 23, 42, 0.08);
-  --shadow-card: 0 2px 14px -2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
-  --sidebar-bg: #ffffff;
+  --bg-subtle: #efede7;
+  --bg-input: #faf9f6;
+  --text-main: #211f1c;
+  --text-muted: #726c63;
+  --border-color: rgba(33, 31, 28, 0.1);
+  --shadow-card: 0 1px 2px rgba(33, 31, 28, 0.04);
+  --sidebar-bg: #fbfaf7;
   --sidebar-width: 256px;
   --sidebar-collapsed: 78px;
-  --primary: #0284c7;
-  --primary-gradient: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-  --radius-card: 16px;
+
+  /* Satu aksen hangat. --primary-gradient dulu gradien biru;
+     sekarang warna datar agar seluruh komponen ikut tenang. */
+  --primary: #8a5a34;
+  --primary-gradient: #8a5a34;
+  --primary-contrast: #ffffff;
+  --accent-soft: rgba(138, 90, 52, 0.09);
+  --hero-bg: #26221c;
+
+  --radius-card: 12px;
   --font-ui: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Bootstrap 5 dipetakan ke palet yang sama supaya .text-primary,
+     .bg-primary, focus ring form, dan badge ikut berubah otomatis. */
+  --bs-body-bg: var(--bg-canvas);
+  --bs-body-color: var(--text-main);
+  --bs-border-color: var(--border-color);
+  --bs-primary-rgb: 138, 90, 52;
+  --bs-success-rgb: 88, 118, 82;
+  --bs-info-rgb: 93, 115, 129;
+  --bs-warning-rgb: 173, 122, 48;
+  --bs-danger-rgb: 163, 82, 72;
+  --bs-link-color: #8a5a34;
+  --bs-link-hover-color: #6d4526;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0b1120;
-  --bg-surface: #111827;
-  --bg-subtle: #1e293b;
-  --bg-input: #1e293b;
-  --text-main: #f1f5f9;
-  --text-muted: #94a3b8;
-  --border-color: rgba(148, 163, 184, 0.14);
-  --shadow-card: 0 8px 24px -4px rgba(0, 0, 0, 0.35);
-  --sidebar-bg: #090d16;
+  --bg-canvas: #131211;
+  --bg-surface: #191817;
+  --bg-subtle: #24221f;
+  --bg-input: #1e1d1a;
+  --text-main: #ece9e3;
+  --text-muted: #a49d93;
+  --border-color: rgba(236, 233, 227, 0.11);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sidebar-bg: #161513;
+  --primary: #d7a671;
+  --primary-gradient: #d7a671;
+  --primary-contrast: #1d1712;
+  --accent-soft: rgba(215, 166, 113, 0.13);
+  --hero-bg: #211e19;
+  --bs-primary-rgb: 215, 166, 113;
+  --bs-success-rgb: 157, 184, 150;
+  --bs-info-rgb: 146, 170, 184;
+  --bs-warning-rgb: 208, 168, 96;
+  --bs-danger-rgb: 211, 142, 134;
+  --bs-link-color: #d7a671;
+  --bs-link-hover-color: #e8c294;
 }
 
 *,
@@ -92,6 +126,8 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-main);
   margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .fw-600 {
@@ -107,10 +143,10 @@ body {
   color: var(--text-muted) !important;
 }
 .text-link-blue {
-  color: #0284c7;
+  color: #8a5a34;
 }
 [data-theme="dark"] .text-link-blue {
-  color: #38bdf8;
+  color: #d7a671;
 }
 
 .mono-num {
@@ -127,14 +163,18 @@ body {
   padding: 1.5rem;
   position: relative;
   overflow: hidden;
-  background: radial-gradient(circle at top right, #1e3a8a 0%, #0f172a 55%, #090d16 100%);
+  background: radial-gradient(circle at 85% 0%, #efe4d3 0%, #f6f4f0 48%, #f1eee8 100%);
+}
+
+[data-theme="dark"] .login-wrapper {
+  background: radial-gradient(circle at 85% 0%, #2a241c 0%, #141312 50%, #100f0e 100%);
 }
 
 .login-backdrop-glow {
   position: absolute;
   width: 480px;
   height: 480px;
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.28) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(138, 90, 52, 0.16) 0%, transparent 70%);
   top: -120px;
   left: -120px;
   pointer-events: none;
@@ -145,9 +185,9 @@ body {
   max-width: 410px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 22px;
+  border-radius: 16px;
   padding: 2.25rem;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 24px 60px -30px rgba(33, 31, 28, 0.35);
   position: relative;
   z-index: 2;
 }
@@ -155,13 +195,13 @@ body {
 .brand-emblem {
   width: 54px;
   height: 54px;
-  border-radius: 16px;
-  background: var(--primary-gradient);
-  color: #fff;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--primary-contrast);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 20px -5px rgba(2, 132, 199, 0.45);
+  box-shadow: none;
 }
 
 .brand-emblem.sm {
@@ -376,9 +416,9 @@ body {
 }
 
 .brand-title {
-  font-weight: 800;
-  font-size: 0.94rem;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.16em;
   color: var(--text-main);
   line-height: 1.15;
 }
@@ -386,7 +426,7 @@ body {
 .brand-sub {
   font-size: 0.67rem;
   font-weight: 700;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.14em;
   color: var(--text-muted);
 }
 
@@ -481,11 +521,11 @@ body {
 }
 
 .sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgba(2, 132, 199, 0.55);
+  background: rgba(138, 90, 52, 0.55);
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(2, 132, 199, 0.8);
+  background: rgba(138, 90, 52, 0.8);
 }
 
 [data-theme="dark"] .sidebar-scroll {
@@ -497,11 +537,11 @@ body {
 }
 
 [data-theme="dark"] .sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.5);
+  background: rgba(215, 166, 113, 0.5);
 }
 
 [data-theme="dark"] .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.75);
+  background: rgba(215, 166, 113, 0.75);
 }
 
 /* Saat sidebar diciutkan, beri ruang lebih agar ikon tetap di tengah */
@@ -529,17 +569,17 @@ body {
   font-size: 0.67rem;
   font-weight: 800;
   letter-spacing: 0.07em;
-  color: #94a3b8;
+  color: var(--text-muted);
   user-select: none;
   transition: color 0.15s ease;
 }
 
 .nav-group-toggle:hover {
-  color: #0284c7;
+  color: var(--text-main);
 }
 
 [data-theme="dark"] .nav-group-toggle:hover {
-  color: #38bdf8;
+  color: var(--text-main);
 }
 
 .nav-group-chevron {
@@ -568,7 +608,7 @@ body {
   align-items: center;
   gap: 0.85rem;
   padding: 0.52rem 1.15rem;
-  color: #334155;
+  color: var(--text-main);
   text-decoration: none;
   font-size: 0.865rem;
   font-weight: 600;
@@ -580,52 +620,52 @@ body {
 }
 
 [data-theme="dark"] .nav-link-item {
-  color: #cbd5e1;
+  color: var(--text-main);
 }
 
 .nav-link-item i {
   font-size: 1.05rem;
   width: 20px;
   text-align: center;
-  color: #475569;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 [data-theme="dark"] .nav-link-item i {
-  color: #94a3b8;
+  color: var(--text-muted);
 }
 
 .nav-link-item:hover {
-  color: #0284c7;
-  background: #f8fafc;
+  color: var(--text-main);
+  background: var(--bg-subtle);
 }
 
 .nav-link-item:hover i {
-  color: #0284c7;
+  color: var(--text-main);
 }
 
 [data-theme="dark"] .nav-link-item:hover {
-  color: #38bdf8;
-  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  background: var(--bg-subtle);
 }
 
 .nav-link-item.active {
-  color: #0284c7;
-  background: #f0f9ff;
+  color: var(--text-main);
+  background: var(--accent-soft);
   font-weight: 700;
 }
 
 .nav-link-item.active i {
-  color: #0284c7;
+  color: var(--primary);
 }
 
 [data-theme="dark"] .nav-link-item.active {
-  color: #38bdf8;
-  background: rgba(2, 132, 199, 0.18);
+  color: var(--text-main);
+  background: var(--accent-soft);
 }
 
 [data-theme="dark"] .nav-link-item.active i {
-  color: #38bdf8;
+  color: var(--primary);
 }
 
 /* Footer User & Tombol Logout di Bawah */
@@ -640,8 +680,8 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #0284c7;
-  color: #ffffff;
+  background: var(--primary);
+  color: var(--primary-contrast);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -663,52 +703,49 @@ body {
 .sidebar-user-role {
   font-size: 0.76rem;
   font-weight: 600;
-  color: #0284c7;
+  color: var(--text-muted);
   margin-top: 1px;
 }
 
 [data-theme="dark"] .sidebar-user-role {
-  color: #38bdf8;
+  color: var(--text-muted);
 }
 
 .btn-sidebar-logout {
   margin-top: 0.65rem;
-  background: rgba(239, 68, 68, 0.1);
-  color: #dc2626;
-  border: 1px solid rgba(239, 68, 68, 0.22);
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
   border-radius: 10px;
   padding: 0.52rem 0.85rem;
   font-size: 0.84rem;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+    border-color 0.18s ease,
+    color 0.18s ease;
 }
 
 .btn-sidebar-logout:hover {
-  background: #ef4444;
-  border-color: #ef4444;
-  color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px -3px rgba(239, 68, 68, 0.35);
+  background: rgba(163, 82, 72, 0.09);
+  border-color: rgba(163, 82, 72, 0.32);
+  color: #a0564e;
 }
 
 [data-theme="dark"] .btn-sidebar-logout {
-  background: rgba(244, 63, 94, 0.14);
-  border-color: rgba(244, 63, 94, 0.28);
-  color: #fb7185;
+  background: transparent;
+  border-color: var(--border-color);
+  color: var(--text-muted);
 }
 
 [data-theme="dark"] .btn-sidebar-logout:hover {
-  background: #e11d48;
-  border-color: #e11d48;
-  color: #ffffff;
+  background: rgba(211, 142, 134, 0.12);
+  border-color: rgba(211, 142, 134, 0.32);
+  color: #d38e86;
 }
 
 .sidebar.collapsed .sidebar-footer {
@@ -902,26 +939,21 @@ body {
   cursor: wait;
 }
 
-/* 2. Varian Primary Solid (Royal Blue Executive — Aksi Utama) */
+/* 2. Varian Primary Solid (Tinta Pekat — Aksi Utama) */
 .btn-primary-solid,
 .btn-primary-gradient {
-  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
-  border: 1px solid rgba(29, 78, 216, 0.85) !important;
-  color: #ffffff !important;
-  box-shadow:
-    0 2px 5px rgba(15, 23, 42, 0.08),
-    0 6px 16px -3px rgba(37, 99, 235, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+  background: var(--text-main) !important;
+  border: 1px solid var(--text-main) !important;
+  color: var(--bg-surface) !important;
+  box-shadow: 0 1px 2px rgba(33, 31, 28, 0.08) !important;
 }
 
 .btn-primary-solid:hover:not(:disabled),
 .btn-primary-gradient:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%) !important;
-  border-color: #1e40af !important;
-  color: #ffffff !important;
-  box-shadow:
-    0 8px 20px -3px rgba(37, 99, 235, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-contrast) !important;
+  box-shadow: 0 8px 20px -10px rgba(138, 90, 52, 0.55) !important;
 }
 
 /* 3. Varian Subtle / Netral (Print / PDF, Refresh, Filter, Batal) */
@@ -945,23 +977,23 @@ body {
 .btn-subtle:hover:not(:disabled),
 .btn-header-action:hover:not(:disabled) {
   background-color: var(--bg-subtle) !important;
-  border-color: rgba(2, 132, 199, 0.42) !important;
-  color: #0284c7 !important;
-  box-shadow: 0 6px 14px -4px rgba(15, 23, 42, 0.1) !important;
+  border-color: var(--text-muted) !important;
+  color: var(--text-main) !important;
+  box-shadow: none !important;
 }
 
 [data-theme="dark"] .btn-subtle,
 [data-theme="dark"] .btn-header-action {
-  background-color: rgba(30, 41, 59, 0.85) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-  color: #e2e8f0 !important;
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
 }
 
 [data-theme="dark"] .btn-subtle:hover:not(:disabled),
 [data-theme="dark"] .btn-header-action:hover:not(:disabled) {
-  background-color: #1e293b !important;
-  border-color: rgba(56, 189, 248, 0.45) !important;
-  color: #38bdf8 !important;
+  background-color: var(--bg-input) !important;
+  border-color: var(--text-muted) !important;
+  color: var(--text-main) !important;
 }
 
 /* 4. Varian Emerald Soft (Excel / Export — Seragam di PSB & Infrastruktur) */
@@ -1139,15 +1171,15 @@ body {
 }
 
 .btn-act-maps {
-  background: #e0f2fe;
-  color: #0369a1;
-  border: 1px solid #bae6fd;
+  background: #f2e8dc;
+  color: #6d4526;
+  border: 1px solid #e6d3bf;
 }
 .btn-act-maps:hover {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
-  border-color: #0284c7;
-  box-shadow: 0 4px 10px -2px rgba(2, 132, 199, 0.35);
+  border-color: #8a5a34;
+  box-shadow: 0 4px 10px -2px rgba(138, 90, 52, 0.35);
 }
 
 .btn-act-edit {
@@ -1175,12 +1207,12 @@ body {
 }
 
 [data-theme="dark"] .btn-act-maps {
-  background: rgba(14, 165, 233, 0.16);
-  color: #38bdf8;
-  border-color: rgba(14, 165, 233, 0.3);
+  background: rgba(215, 166, 113, 0.16);
+  color: #d7a671;
+  border-color: rgba(215, 166, 113, 0.3);
 }
 [data-theme="dark"] .btn-act-maps:hover {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
 }
 
@@ -1327,28 +1359,28 @@ body {
 
 /* 10. Varian MikroTik Blue Soft (Cek Koneksi / Sinkronisasi — Aksi Sekunder Biru) */
 .btn-mikrotik-blue {
-  background-color: rgba(37, 99, 235, 0.1) !important;
-  border: 1px solid rgba(37, 99, 235, 0.24) !important;
-  color: #2563eb !important;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08) !important;
+  background-color: rgba(138, 90, 52, 0.1) !important;
+  border: 1px solid rgba(138, 90, 52, 0.24) !important;
+  color: #8a5a34 !important;
+  box-shadow: 0 2px 6px rgba(138, 90, 52, 0.08) !important;
 }
 
 .btn-mikrotik-blue:hover:not(:disabled) {
-  background-color: rgba(37, 99, 235, 0.17) !important;
-  border-color: #2563eb !important;
-  color: #1d4ed8 !important;
-  box-shadow: 0 6px 16px -3px rgba(37, 99, 235, 0.25) !important;
+  background-color: rgba(138, 90, 52, 0.17) !important;
+  border-color: #8a5a34 !important;
+  color: #6d4526 !important;
+  box-shadow: 0 6px 16px -3px rgba(138, 90, 52, 0.25) !important;
 }
 
 [data-theme="dark"] .btn-mikrotik-blue {
-  background-color: rgba(59, 130, 246, 0.15) !important;
+  background-color: rgba(215, 166, 113, 0.15) !important;
   border-color: rgba(96, 165, 250, 0.34) !important;
-  color: #60a5fa !important;
+  color: #e0b986 !important;
 }
 
 [data-theme="dark"] .btn-mikrotik-blue:hover:not(:disabled) {
-  background-color: rgba(59, 130, 246, 0.24) !important;
-  color: #93c5fd !important;
+  background-color: rgba(215, 166, 113, 0.24) !important;
+  color: #e8c294 !important;
 }
 
 /* 11. Varian Baris Billing (WA Cepat / Lunas / Nonaktif — Selaras btn-act) */
@@ -1423,15 +1455,15 @@ body {
 }
 
 .btn-billing-primary {
-  background: rgba(2, 132, 199, 0.12);
-  color: #0369a1;
-  border: 1px solid rgba(2, 132, 199, 0.28);
+  background: rgba(138, 90, 52, 0.12);
+  color: #6d4526;
+  border: 1px solid rgba(138, 90, 52, 0.28);
 }
 .btn-billing-primary:hover:not(:disabled) {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
-  border-color: #0284c7;
-  box-shadow: 0 4px 10px -2px rgba(2, 132, 199, 0.35);
+  border-color: #8a5a34;
+  box-shadow: 0 4px 10px -2px rgba(138, 90, 52, 0.35);
 }
 
 [data-theme="dark"] .btn-billing-success {
@@ -1455,12 +1487,12 @@ body {
 }
 
 [data-theme="dark"] .btn-billing-primary {
-  background: rgba(14, 165, 233, 0.16);
-  color: #38bdf8;
-  border-color: rgba(14, 165, 233, 0.3);
+  background: rgba(215, 166, 113, 0.16);
+  color: #d7a671;
+  border-color: rgba(215, 166, 113, 0.3);
 }
 [data-theme="dark"] .btn-billing-primary:hover:not(:disabled) {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
 }
 
@@ -1477,10 +1509,10 @@ body {
   justify-content: center !important;
   gap: 0.48rem !important;
   white-space: nowrap;
-  background-color: rgba(2, 132, 199, 0.1) !important;
-  border: 1px solid rgba(2, 132, 199, 0.28) !important;
-  color: #0284c7 !important;
-  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.08) !important;
+  background-color: rgba(138, 90, 52, 0.1) !important;
+  border: 1px solid rgba(138, 90, 52, 0.28) !important;
+  color: #8a5a34 !important;
+  box-shadow: 0 2px 6px rgba(138, 90, 52, 0.08) !important;
   transition:
     transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1490,11 +1522,11 @@ body {
 }
 
 .btn-wa-modal:hover:not(:disabled) {
-  background-color: rgba(2, 132, 199, 0.17) !important;
-  border-color: #0284c7 !important;
-  color: #0369a1 !important;
+  background-color: rgba(138, 90, 52, 0.17) !important;
+  border-color: #8a5a34 !important;
+  color: #6d4526 !important;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px -3px rgba(2, 132, 199, 0.25) !important;
+  box-shadow: 0 6px 16px -3px rgba(138, 90, 52, 0.25) !important;
 }
 
 .btn-wa-modal:active:not(:disabled) {
@@ -1508,28 +1540,28 @@ body {
 }
 
 [data-theme="dark"] .btn-wa-modal {
-  background-color: rgba(56, 189, 248, 0.14) !important;
-  border-color: rgba(56, 189, 248, 0.32) !important;
-  color: #38bdf8 !important;
+  background-color: rgba(215, 166, 113, 0.14) !important;
+  border-color: rgba(215, 166, 113, 0.32) !important;
+  color: #d7a671 !important;
 }
 
 [data-theme="dark"] .btn-wa-modal:hover:not(:disabled) {
-  background-color: rgba(56, 189, 248, 0.22) !important;
-  color: #7dd3fc !important;
+  background-color: rgba(215, 166, 113, 0.22) !important;
+  color: #e8c294 !important;
 }
 
 /* 13. Varian Putih Solid (Tombol Primer di atas Hero Banner) */
 .btn-off-white {
   background-color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.6) !important;
-  color: #0284c7 !important;
+  color: #8a5a34 !important;
   box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.25) !important;
 }
 
 .btn-off-white:hover:not(:disabled) {
-  background-color: #f0f9ff !important;
+  background-color: #f7f1ea !important;
   border-color: #ffffff !important;
-  color: #0369a1 !important;
+  color: #6d4526 !important;
   box-shadow: 0 8px 20px -3px rgba(15, 23, 42, 0.32) !important;
 }
 
@@ -1609,9 +1641,9 @@ body {
   height: 30px;
   padding: 0 0.7rem;
   border-radius: 999px;
-  background: rgba(2, 132, 199, 0.08);
-  border: 1px solid rgba(2, 132, 199, 0.24);
-  color: #0284c7;
+  background: rgba(138, 90, 52, 0.08);
+  border: 1px solid rgba(138, 90, 52, 0.24);
+  color: #8a5a34;
   font-family: var(--font-mono);
   font-size: 0.72rem;
   font-weight: 700;
@@ -1626,9 +1658,9 @@ body {
 }
 
 .bc-var-chip:hover {
-  background: rgba(2, 132, 199, 0.16);
-  border-color: #0284c7;
-  color: #0369a1;
+  background: rgba(138, 90, 52, 0.16);
+  border-color: #8a5a34;
+  color: #6d4526;
   transform: translateY(-1px);
 }
 
@@ -1637,14 +1669,14 @@ body {
 }
 
 [data-theme="dark"] .bc-var-chip {
-  background: rgba(56, 189, 248, 0.13);
-  border-color: rgba(56, 189, 248, 0.3);
-  color: #38bdf8;
+  background: rgba(215, 166, 113, 0.13);
+  border-color: rgba(215, 166, 113, 0.3);
+  color: #d7a671;
 }
 
 [data-theme="dark"] .bc-var-chip:hover {
-  background: rgba(56, 189, 248, 0.22);
-  color: #7dd3fc;
+  background: rgba(215, 166, 113, 0.22);
+  color: #e8c294;
 }
 
 .bc-tpl-preview,
@@ -1714,10 +1746,10 @@ body {
 /* ================= INLINE COLLAPSIBLE FORM CARD ================= */
 .inline-form-card {
   background: var(--bg-surface);
-  border: 1px solid rgba(2, 132, 199, 0.28);
+  border: 1px solid rgba(138, 90, 52, 0.28);
   border-radius: var(--radius-card);
   padding: 1.4rem 1.5rem;
-  box-shadow: 0 10px 28px -6px rgba(2, 132, 199, 0.12);
+  box-shadow: 0 10px 28px -6px rgba(138, 90, 52, 0.12);
   margin-bottom: 1.35rem;
   animation: slideDownFade 0.22s ease-out;
 }
@@ -1744,11 +1776,11 @@ body {
 .inline-form-title {
   font-size: 1.05rem;
   font-weight: 800;
-  color: #0284c7;
+  color: #8a5a34;
   margin: 0;
 }
 [data-theme="dark"] .inline-form-title {
-  color: #38bdf8;
+  color: #d7a671;
 }
 
 .btn-close-inline {
@@ -1839,9 +1871,9 @@ body {
 }
 
 .psb-unified-form .psb-input-group:focus-within .input-group-text {
-  border-color: #0284c7;
-  background-color: rgba(2, 132, 199, 0.08);
-  color: #0284c7;
+  border-color: #8a5a34;
+  background-color: rgba(138, 90, 52, 0.08);
+  color: #8a5a34;
 }
 
 /* Perbaikan Jarak & Alignment Checkbox/Radio di Seluruh Form */
@@ -1885,16 +1917,16 @@ body {
 }
 
 .us-menu-tile:hover {
-  border-color: rgba(2, 132, 199, 0.45) !important;
+  border-color: rgba(138, 90, 52, 0.45) !important;
 }
 
 .us-menu-tile:has(.us-menu-check:checked) {
-  border-color: #0284c7 !important;
-  background-color: rgba(2, 132, 199, 0.08);
+  border-color: #8a5a34 !important;
+  background-color: rgba(138, 90, 52, 0.08);
 }
 
 [data-theme="dark"] .us-menu-tile:has(.us-menu-check:checked) {
-  background-color: rgba(2, 132, 199, 0.16);
+  background-color: rgba(138, 90, 52, 0.16);
 }
 
 .us-menu-check {
@@ -1906,27 +1938,27 @@ body {
 }
 
 .us-menu-check:checked {
-  background-color: #0284c7;
-  border-color: #0284c7;
+  background-color: #8a5a34;
+  border-color: #8a5a34;
 }
 
 .us-menu-check:focus {
-  border-color: #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.25);
+  border-color: #8a5a34;
+  box-shadow: 0 0 0 3px rgba(138, 90, 52, 0.25);
 }
 
 /* ================= BADGES & CHIPS ================= */
 .badge-infra-server {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #f2e8dc;
+  color: #6d4526;
   font-weight: 700;
   font-size: 0.68rem;
   padding: 0.22rem 0.55rem;
   border-radius: 6px;
 }
 .badge-infra-odc {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: #f2e8dc;
+  color: #6d4526;
   font-weight: 700;
   font-size: 0.68rem;
   padding: 0.22rem 0.55rem;
@@ -1941,12 +1973,12 @@ body {
   border-radius: 6px;
 }
 [data-theme="dark"] .badge-infra-server {
-  background: rgba(59, 130, 246, 0.18);
-  color: #60a5fa;
+  background: rgba(215, 166, 113, 0.18);
+  color: #e0b986;
 }
 [data-theme="dark"] .badge-infra-odc {
-  background: rgba(14, 165, 233, 0.18);
-  color: #38bdf8;
+  background: rgba(215, 166, 113, 0.18);
+  color: #d7a671;
 }
 [data-theme="dark"] .badge-infra-odp {
   background: rgba(16, 185, 129, 0.18);
@@ -1970,12 +2002,13 @@ body {
 }
 
 .hero-banner {
-  background: linear-gradient(125deg, #1d4ed8 0%, #0284c7 55%, #0ea5e9 100%);
+  background: var(--hero-bg);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
   padding: 1.5rem;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 12px 28px -6px rgba(2, 132, 199, 0.35);
+  box-shadow: none;
 }
 
 .hero-mesh {
@@ -1983,14 +2016,14 @@ body {
   inset: 0;
   background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
   background-size: 18px 18px;
-  opacity: 0.6;
+  opacity: 0.12;
   pointer-events: none;
 }
 
 .section-icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2002,7 +2035,7 @@ body {
   align-items: center;
   gap: 0.9rem;
   padding: 1rem;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--bg-input);
   border: 1px solid var(--border-color);
   transition: transform 0.18s ease;
@@ -2015,7 +2048,7 @@ body {
 .metric-icon {
   width: 46px;
   height: 46px;
-  border-radius: 13px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2038,52 +2071,66 @@ body {
 .mini-stat-box {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: 10px;
   padding: 0.85rem 1rem;
-  box-shadow: 0 2px 10px -3px rgba(15, 23, 42, 0.05);
+  box-shadow: none;
   transition:
     transform 0.18s ease,
-    box-shadow 0.18s ease;
+    background-color 0.18s ease;
 }
 
 .mini-stat-box:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.09);
+  background: var(--bg-subtle);
 }
 
-/* Pastel Accents */
+/* Aksen pastel versi bumi (earthy) agar sejalan dengan palet hangat */
 .bg-primary-soft {
-  background: rgba(2, 132, 199, 0.12);
+  background: var(--accent-soft);
 }
 .bg-indigo-soft {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(96, 88, 78, 0.11);
 }
 .text-indigo {
-  color: #6366f1;
+  color: #6f6a62;
 }
 .bg-emerald-soft {
-  background: rgba(16, 185, 129, 0.13);
+  background: rgba(88, 118, 82, 0.13);
 }
 .text-emerald {
-  color: #10b981;
+  color: #5f7d5a;
 }
 .bg-amber-soft {
-  background: rgba(245, 158, 11, 0.14);
+  background: rgba(173, 122, 48, 0.14);
 }
 .text-amber {
-  color: #f59e0b;
+  color: #a1732e;
 }
 .bg-rose-soft {
-  background: rgba(244, 63, 94, 0.13);
+  background: rgba(163, 82, 72, 0.13);
 }
 .text-rose {
-  color: #f43f5e;
+  color: #a0564e;
 }
 .bg-slate-soft {
-  background: rgba(100, 116, 139, 0.14);
+  background: rgba(96, 88, 78, 0.11);
 }
 .text-slate {
-  color: #64748b;
+  color: #6f6a62;
+}
+
+[data-theme="dark"] .text-indigo,
+[data-theme="dark"] .text-slate {
+  color: #b3aca2;
+}
+[data-theme="dark"] .text-emerald {
+  color: #9db896;
+}
+[data-theme="dark"] .text-amber {
+  color: #d0a860;
+}
+[data-theme="dark"] .text-rose {
+  color: #d38e86;
 }
 .bg-subtle {
   background: var(--bg-subtle);
@@ -2119,13 +2166,21 @@ body {
 }
 
 .status-badge.online {
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
+  background: rgba(88, 118, 82, 0.14);
+  color: #5f7d5a;
 }
 
 .status-badge.offline {
-  background: rgba(244, 63, 94, 0.14);
-  color: #f43f5e;
+  background: rgba(163, 82, 72, 0.14);
+  color: #a0564e;
+}
+
+[data-theme="dark"] .status-badge.online {
+  color: #9db896;
+}
+
+[data-theme="dark"] .status-badge.offline {
+  color: #d38e86;
 }
 
 .status-badge.neutral {
@@ -2165,23 +2220,22 @@ body {
 }
 
 .table-modern thead th {
-  background: var(--bg-subtle);
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   border-bottom: 1px solid var(--border-color);
-  padding: 0.85rem 1rem;
+  padding: 0.7rem 1rem;
   white-space: nowrap;
 }
 
 .table-modern thead th:first-child {
-  border-top-left-radius: 10px;
-  border-bottom-left-radius: 10px;
+  border-radius: 0;
 }
 .table-modern thead th:last-child {
-  border-top-right-radius: 10px;
-  border-bottom-right-radius: 10px;
+  border-radius: 0;
 }
 
 .table-modern tbody td {
@@ -2190,6 +2244,10 @@ body {
   font-size: 0.875rem;
   background: transparent;
   color: var(--text-main);
+}
+
+.table-modern tbody tr:hover td {
+  background: var(--bg-input);
 }
 
 /* Header Kartu Mobile & Desktop */
@@ -2260,7 +2318,7 @@ body {
 }
 
 .infra-modern-table tbody tr:hover {
-  background-color: rgba(2, 132, 199, 0.035);
+  background-color: rgba(138, 90, 52, 0.035);
 }
 
 .infra-modern-table tbody td.col-aksi {
@@ -2394,8 +2452,8 @@ select {
 .form-select:focus {
   background-color: var(--bg-surface);
   color: var(--text-main);
-  border-color: #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+  border-color: #8a5a34;
+  box-shadow: 0 0 0 3px rgba(138, 90, 52, 0.14);
 }
 
 .mono-num,
@@ -2478,15 +2536,15 @@ select option {
   select.form-select option:focus,
   .psb-unified-form select option:hover,
   .psb-unified-form select option:focus {
-    background-color: rgba(2, 132, 199, 0.1);
-    color: #0284c7;
+    background-color: rgba(138, 90, 52, 0.1);
+    color: #8a5a34;
     font-weight: 600;
   }
 
   select.form-select option:checked,
   .psb-unified-form select option:checked {
-    background-color: rgba(2, 132, 199, 0.14);
-    color: #0284c7;
+    background-color: rgba(138, 90, 52, 0.14);
+    color: #8a5a34;
     font-weight: 700;
   }
 
@@ -2494,14 +2552,14 @@ select option {
   [data-theme="dark"] select.form-select option:focus,
   [data-theme="dark"] .psb-unified-form select option:hover,
   [data-theme="dark"] .psb-unified-form select option:focus {
-    background-color: rgba(56, 189, 248, 0.14);
-    color: #38bdf8;
+    background-color: rgba(215, 166, 113, 0.14);
+    color: #d7a671;
   }
 
   [data-theme="dark"] select.form-select option:checked,
   [data-theme="dark"] .psb-unified-form select option:checked {
-    background-color: rgba(56, 189, 248, 0.2);
-    color: #38bdf8;
+    background-color: rgba(215, 166, 113, 0.2);
+    color: #d7a671;
   }
 }
 
@@ -2554,7 +2612,7 @@ select option {
 }
 
 .map-type-switcher button.active {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
   font-weight: 700;
 }
@@ -2672,7 +2730,7 @@ select option {
     gap: 0.7rem 0.85rem;
     padding: 1rem;
     border-radius: 16px;
-    border: 1px solid rgba(2, 132, 199, 0.14) !important;
+    border: 1px solid rgba(138, 90, 52, 0.14) !important;
     background: var(--bg-surface);
     box-shadow:
       0 2px 8px -3px rgba(15, 23, 42, 0.05),
@@ -2891,7 +2949,7 @@ select option {
 
 .flatpickr-months .flatpickr-prev-month:hover,
 .flatpickr-months .flatpickr-next-month:hover {
-  background: #0284c7 !important;
+  background: #8a5a34 !important;
   color: #ffffff !important;
 }
 
@@ -2980,26 +3038,26 @@ span.flatpickr-weekday:last-child {
 
 .flatpickr-day:hover,
 .flatpickr-day:focus {
-  background: rgba(2, 132, 199, 0.12) !important;
-  border-color: rgba(2, 132, 199, 0.25) !important;
-  color: #0284c7 !important;
+  background: rgba(138, 90, 52, 0.12) !important;
+  border-color: rgba(138, 90, 52, 0.25) !important;
+  color: #8a5a34 !important;
 }
 
 [data-theme="dark"] .flatpickr-day:hover,
 [data-theme="dark"] .flatpickr-day:focus {
-  background: rgba(56, 189, 248, 0.16) !important;
-  color: #38bdf8 !important;
+  background: rgba(215, 166, 113, 0.16) !important;
+  color: #d7a671 !important;
 }
 
 .flatpickr-day.today {
-  border-color: #0284c7 !important;
-  color: #0284c7 !important;
-  background: rgba(2, 132, 199, 0.06) !important;
+  border-color: #8a5a34 !important;
+  color: #8a5a34 !important;
+  background: rgba(138, 90, 52, 0.06) !important;
 }
 
 [data-theme="dark"] .flatpickr-day.today {
-  border-color: #38bdf8 !important;
-  color: #38bdf8 !important;
+  border-color: #d7a671 !important;
+  color: #d7a671 !important;
 }
 
 .flatpickr-day.selected,
@@ -3007,7 +3065,7 @@ span.flatpickr-weekday:last-child {
   background: var(--primary-gradient) !important;
   border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.45) !important;
+  box-shadow: 0 4px 12px -2px rgba(138, 90, 52, 0.45) !important;
 }
 
 .flatpickr-day.prevMonthDay,
@@ -3033,24 +3091,24 @@ span.flatpickr-weekday:last-child {
   padding: 6px 12px;
   font-size: 0.78rem;
   font-weight: 700;
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  background: rgba(138, 90, 52, 0.12);
+  color: #8a5a34;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .fp-btn-today:hover {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
 }
 
 [data-theme="dark"] .fp-btn-today {
-  background: rgba(56, 189, 248, 0.16);
-  color: #38bdf8;
+  background: rgba(215, 166, 113, 0.16);
+  color: #d7a671;
 }
 
 [data-theme="dark"] .fp-btn-today:hover {
-  background: #0284c7;
+  background: #8a5a34;
   color: #ffffff;
 }
 
@@ -3109,7 +3167,7 @@ span.flatpickr-weekday:last-child {
 .keu-subtab-btn.active {
   background: var(--primary-gradient);
   color: #ffffff;
-  box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.38);
+  box-shadow: 0 4px 12px -2px rgba(138, 90, 52, 0.38);
 }
 
 #print-area-keuangan {
@@ -3247,7 +3305,7 @@ span.flatpickr-weekday:last-child {
   background: #dc2626;
 }
 .cable-swatch-dist {
-  background: #0284c7;
+  background: #8a5a34;
 }
 .cable-swatch-drop {
   background: #16a34a;
@@ -3314,9 +3372,9 @@ span.flatpickr-weekday:last-child {
 
 .noc-chip.active {
   background: var(--bg-surface);
-  border-color: #0284c7;
+  border-color: #8a5a34;
   color: var(--text-main);
-  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.12);
+  box-shadow: 0 2px 6px rgba(138, 90, 52, 0.12);
 }
 
 .noc-chip .dot-icon {
@@ -3331,10 +3389,10 @@ span.flatpickr-weekday:last-child {
 }
 
 .dot-server {
-  background: #1d4ed8;
+  background: #6d4526;
 }
 .dot-odc {
-  background: #0284c7;
+  background: #8a5a34;
 }
 .dot-odp {
   background: #16a34a;
@@ -3429,10 +3487,10 @@ span.flatpickr-weekday:last-child {
 .noc-pin-server {
   width: 34px;
   height: 34px;
-  background: #1d4ed8;
+  background: #6d4526;
 }
 .noc-pin-odc {
-  background: #0284c7;
+  background: #8a5a34;
 }
 .noc-pin-odp {
   background: #16a34a;
@@ -3488,7 +3546,7 @@ span.flatpickr-weekday:last-child {
 }
 
 .noc-popup-sub {
-  color: #0284c7;
+  color: #8a5a34;
   font-weight: 700;
   font-size: 0.72rem;
   margin-bottom: 6px;
@@ -3547,16 +3605,16 @@ span.flatpickr-weekday:last-child {
 }
 
 .btn-page-nav:hover:not(:disabled) {
-  border-color: #0284c7;
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.08);
+  border-color: #8a5a34;
+  color: #8a5a34;
+  background: rgba(138, 90, 52, 0.08);
 }
 
 .btn-page-nav.active {
   background: var(--primary-gradient);
   border-color: transparent;
   color: #ffffff;
-  box-shadow: 0 4px 10px -2px rgba(2, 132, 199, 0.35);
+  box-shadow: 0 4px 10px -2px rgba(138, 90, 52, 0.35);
 }
 
 .btn-page-nav:disabled {
@@ -3566,20 +3624,20 @@ span.flatpickr-weekday:last-child {
 
 /* ================= FIX BOOTSTRAP 5.3 .bg-body-tertiary SAAT DARK MODE ================= */
 html[data-theme="dark"] {
-  --bs-body-bg: #0f172a;
-  --bs-body-bg-rgb: 15, 23, 42;
-  --bs-tertiary-bg: #1e293b;
-  --bs-tertiary-bg-rgb: 30, 41, 59;
-  --bs-secondary-bg: #1e293b;
-  --bs-secondary-bg-rgb: 30, 41, 59;
-  --bs-border-color: rgba(148, 163, 184, 0.2);
+  --bs-body-bg: var(--bg-canvas);
+  --bs-body-bg-rgb: 19, 18, 17;
+  --bs-tertiary-bg: var(--bg-subtle);
+  --bs-tertiary-bg-rgb: 36, 34, 31;
+  --bs-secondary-bg: var(--bg-subtle);
+  --bs-secondary-bg-rgb: 36, 34, 31;
+  --bs-border-color: var(--border-color);
 }
 
 html[data-theme="dark"] #page-container .bg-body-tertiary,
 html[data-theme="dark"] #page-container .bg-body-secondary,
 html[data-theme="dark"] .modal-content .bg-body-tertiary,
 html[data-theme="dark"] .modal-content .bg-body-secondary {
-  background-color: #162032 !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-  color: #f1f5f9 !important;
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
 }

@@ -56,7 +56,8 @@
                     <label class="form-label small fw-600">Username / Email</label>
                     <div class="input-group input-group-modern">
                         <span class="input-group-text"><i class="bi bi-person"></i></span>
-                        <input type="text" id="login-username" class="form-control" placeholder="admin" required />
+                        <input type="text" id="login-username" class="form-control" placeholder="admin"
+                            autocomplete="username" autocapitalize="none" spellcheck="false" required />
                     </div>
                 </div>
                 <div class="mb-4">
@@ -64,7 +65,7 @@
                     <div class="input-group input-group-modern">
                         <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
                         <input type="password" id="login-password" class="form-control" placeholder="••••••••"
-                            required />
+                            autocomplete="current-password" required />
                     </div>
                 </div>
                 <button type="submit" class="btn btn-primary-gradient w-100 py-2.5 fw-700" id="btn-login">
