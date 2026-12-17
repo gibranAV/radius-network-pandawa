@@ -93,15 +93,214 @@ function pindahTabKeuangan(tab) {
   activeKeuTab = tab;
   document.getElementById("tab-btn-cashflow")?.classList.toggle("active", tab === "cashflow");
   document.getElementById("tab-btn-piutang")?.classList.toggle("active", tab === "piutang");
+  document.getElementById("tab-btn-laporan")?.classList.toggle("active", tab === "laporan");
   document.getElementById("panel-keu-cashflow")?.classList.toggle("d-none", tab !== "cashflow");
   document.getElementById("panel-keu-piutang")?.classList.toggle("d-none", tab !== "piutang");
+  document.getElementById("panel-keu-laporan")?.classList.toggle("d-none", tab !== "laporan");
 
   const btnLabel = document.getElementById("btn-primary-keu-label");
+  const btnPrimary = document.getElementById("btn-primary-keu-add");
+  if (btnPrimary) btnPrimary.classList.toggle("d-none", tab === "laporan");
   if (btnLabel) {
     btnLabel.textContent = tab === "cashflow" ? "Catat Transaksi Kas" : "Tambah Debitur / Kreditur";
   }
   closeInlineForm("keuangan-form-container");
+
+  if (tab === "laporan") muatLaporanPeriodik();
 }
+
+// ================= LAPORAN PERIODIK =================
+let _laporanTerakhir = null;
+
+function fmtRupiahLap(n) {
+  return "Rp " + Number(n || 0).toLocaleString("id-ID");
+}
+
+function labelBulanLap(periode) {
+  const [th, bl] = String(periode).split("-").map(Number);
+  if (!th || !bl) return periode;
+  return new Date(Date.UTC(th, bl - 1, 1)).toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+async function muatLaporanPeriodik() {
+  const wadah = document.getElementById("lap-ringkasan");
+  if (!wadah) return;
+
+  const elPeriode = document.getElementById("lap-periode");
+  if (elPeriode && !elPeriode.value) {
+    const now = new Date();
+    elPeriode.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }
+  const periode = elPeriode?.value || "";
+
+  const sub = document.getElementById("lap-subjudul");
+  if (sub) sub.textContent = `Periode ${labelBulanLap(periode)}`;
+
+  try {
+    const res = await apiFetch(`/api/billing/keuangan/laporan?periode=${encodeURIComponent(periode)}`);
+    _laporanTerakhir = res;
+
+    const kartu = (label, nilai, kelas, ket) => `
+      <div class="col-6 col-md-4 col-xl-3">
+        <div class="p-2 rounded-3 border h-100">
+          <div class="small text-muted-custom">${label}</div>
+          <div class="fw-800 mono-num ${kelas || ""}">${nilai}</div>
+          ${ket ? `<div class="small text-muted-custom">${ket}</div>` : ""}
+        </div>
+      </div>`;
+
+    wadah.innerHTML = `
+      <div class="row g-2">
+        ${kartu("Pendapatan", fmtRupiahLap(res.kas?.masuk), "text-emerald")}
+        ${kartu("Pengeluaran", fmtRupiahLap(res.kas?.keluar), "text-rose")}
+        ${kartu("Laba Bersih", fmtRupiahLap(res.kas?.laba_bersih), Number(res.kas?.laba_bersih) >= 0 ? "text-primary" : "text-rose")}
+        ${kartu("Tingkat Penagihan", `${res.billing?.tingkat_penagihan || 0}%`, "text-primary", `${res.billing?.lunas || 0} lunas / ${res.billing?.belum || 0} belum`)}
+        ${kartu("Pelanggan Baru", res.pelanggan_baru || 0, "", "terpasang periode ini")}
+        ${kartu("Tiket Gangguan", res.tiket?.total || 0, "", `${res.tiket?.selesai || 0} selesai`)}
+        ${kartu("Tiket Tepat SLA", res.tiket?.tepat_waktu || 0, "text-emerald", `${res.tiket?.terlambat || 0} terlambat`)}
+        ${kartu("Piutang / Hutang", fmtRupiahLap((res.piutang?.total_piutang || 0) - (res.piutang?.total_hutang || 0)), "", `Piutang ${fmtRupiahLap(res.piutang?.total_piutang)} • Hutang ${fmtRupiahLap(res.piutang?.total_hutang)}`)}
+      </div>`;
+
+    muatArsipLaporan();
+  } catch (err) {
+    wadah.innerHTML = `<div class="small text-rose">Gagal memuat laporan: ${String(err.message || "").replace(/</g, "&lt;")}</div>`;
+  }
+}
+
+async function muatArsipLaporan() {
+  const tbody = document.getElementById("lap-tbody-arsip");
+  if (!tbody) return;
+  try {
+    const res = await apiFetch("/api/billing/keuangan/laporan/arsip");
+    const list = Array.isArray(res.data) ? res.data : [];
+    tbody.innerHTML =
+      list
+        .map(
+          (x) => `<tr>
+            <td class="small fw-700">${String(x.label || "-").replace(/</g, "&lt;")}</td>
+            <td class="small mono-num">${x.created_at ? new Date(x.created_at).toLocaleString("id-ID") : "-"}</td>
+            <td class="small">${String(x.dibuat_oleh || "-").replace(/</g, "&lt;")}</td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-subtle" onclick="bukaArsipLaporan(${x.id})" title="Lihat laporan">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-subtle" onclick="hapusArsipLaporan(${x.id})" title="Hapus arsip">
+                <i class="bi bi-trash3 text-danger"></i>
+              </button>
+            </td>
+          </tr>`
+        )
+        .join("") ||
+      `<tr class="empty-row"><td colspan="4" class="text-center text-muted-custom py-3">Belum ada laporan tersimpan.</td></tr>`;
+  } catch (_) {
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center text-muted-custom py-3">Gagal memuat arsip.</td></tr>`;
+  }
+}
+
+async function bukaArsipLaporan(id) {
+  try {
+    const res = await apiFetch(`/api/billing/keuangan/laporan/arsip/${id}`);
+    const d = res.data;
+    const isi = d.isi || {};
+    cetakHtmlLaporan(isi, `${d.label} (arsip ${new Date(d.created_at).toLocaleDateString("id-ID")})`);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function hapusArsipLaporan(id) {
+  if (!confirm("Hapus arsip laporan ini? Tindakan tidak dapat dibatalkan.")) return;
+  try {
+    const res = await apiFetch(`/api/billing/keuangan/laporan/arsip/${id}`, { method: "DELETE" });
+    showToast(res.message || "Arsip dihapus.");
+    muatArsipLaporan();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function arsipkanLaporanPeriodik() {
+  if (!_laporanTerakhir) {
+    return showToast("Muat laporan terlebih dahulu.", "warning");
+  }
+  const label = labelBulanLap(_laporanTerakhir.periode?.dari || "") || _laporanTerakhir.periode?.label || "Laporan";
+  try {
+    const res = await apiFetch("/api/billing/keuangan/laporan/arsip", {
+      method: "POST",
+      body: JSON.stringify({ label, data: _laporanTerakhir }),
+    });
+    showToast(res.message || "Laporan disimpan ke arsip.");
+    muatArsipLaporan();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function cetakHtmlLaporan(data, judul) {
+  const brand = typeof brandInfo === "function" ? brandInfo() : { namaIsp: "Pandawa Network Solution", alamat: "" };
+  const p = data.periode || {};
+  const k = data.kas || {};
+  const b = data.billing || {};
+  const t = data.tiket || {};
+  const pi = data.piutang || {};
+
+  const baris = [
+    ["Pendapatan (Kas Masuk)", fmtRupiahLap(k.masuk)],
+    ["Pengeluaran (Kas Keluar)", fmtRupiahLap(k.keluar)],
+    ["Laba Bersih", fmtRupiahLap(k.laba_bersih)],
+    ["Jumlah Transaksi Kas", String(k.jumlah_transaksi || 0)],
+    ["Tagihan Lunas", `${b.lunas || 0} (${fmtRupiahLap(b.nilai_lunas)})`],
+    ["Tagihan Belum Bayar", `${b.belum || 0} (${fmtRupiahLap(b.nilai_belum)})`],
+    ["Pelanggan Terisolir", String(b.isolir || 0)],
+    ["Tingkat Penagihan", `${b.tingkat_penagihan || 0}%`],
+    ["Pelanggan Baru", String(data.pelanggan_baru || 0)],
+    ["Tiket Gangguan", `${t.total || 0} (selesai ${t.selesai || 0})`],
+    ["Tiket Tepat SLA", String(t.tepat_waktu || 0)],
+    ["Tiket Terlambat SLA", String(t.terlambat || 0)],
+    ["Total Piutang", fmtRupiahLap(pi.total_piutang)],
+    ["Total Hutang", fmtRupiahLap(pi.total_hutang)],
+  ];
+
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Laporan ${judul}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color:#0f172a; padding: 18px; }
+    h1 { font-size: 16px; margin: 0; }
+    h2 { font-size: 13px; margin: 3px 0 12px; color:#475569; font-weight: 600; }
+    table { width:100%; border-collapse: collapse; font-size: 12px; }
+    td { padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
+    td:last-child { text-align: right; font-weight: 700; }
+    .foot { margin-top: 14px; font-size: 10px; color:#64748b; }
+    @page { size: A4; margin: 12mm; }
+  </style></head><body>
+    <h1>${String(brand.namaIsp || "").toUpperCase()}</h1>
+    <h2>Laporan Periodik Usaha — ${judul}</h2>
+    <table>${baris.map(([a, v]) => `<tr><td>${a}</td><td>${v}</td></tr>`).join("")}</table>
+    <div class="foot">Dicetak ${new Date().toLocaleString("id-ID")}${brand.alamat ? " • " + brand.alamat : ""}</div>
+  </body></html>`;
+
+  const w = window.open("", "_blank");
+  if (!w) return showToast("Popup diblokir. Izinkan popup untuk mencetak.", "warning");
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 400);
+}
+
+function cetakLaporanPeriodik() {
+  if (!_laporanTerakhir) return showToast("Muat laporan terlebih dahulu.", "warning");
+  cetakHtmlLaporan(_laporanTerakhir, labelBulanLap(_laporanTerakhir.periode?.label || ""));
+}
+
+window.muatLaporanPeriodik = muatLaporanPeriodik;
+window.muatArsipLaporan = muatArsipLaporan;
+window.arsipkanLaporanPeriodik = arsipkanLaporanPeriodik;
+window.cetakLaporanPeriodik = cetakLaporanPeriodik;
+window.bukaArsipLaporan = bukaArsipLaporan;
+window.hapusArsipLaporan = hapusArsipLaporan;
 
 function handlePrimaryKeuAction() {
   if (activeKeuTab === "piutang") {

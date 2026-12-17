@@ -1149,6 +1149,218 @@ router.get('/keuangan/piutang', async (req, res) => {
   }
 });
 
+// GET /api/billing/keuangan/laporan - Laporan periodik (bulanan / rentang tanggal)
+// Menghitung ringkasan usaha untuk periode tertentu, siap dicetak & diarsipkan.
+router.get('/keuangan/laporan', async (req, res) => {
+  try {
+    await ensureKeuanganSchema();
+    const tenantId = req.user.tenant_id;
+
+    // Tentukan rentang periode
+    const mode = String(req.query.mode || 'bulanan').toLowerCase();
+    let dari, sampai, label;
+    if (mode === 'rentang' && req.query.dari && req.query.sampai) {
+      dari = String(req.query.dari);
+      sampai = String(req.query.sampai);
+      label = `${dari} s/d ${sampai}`;
+    } else {
+      const periode = String(req.query.periode || getTodayWibIso().slice(0, 7));
+      const [th, bl] = periode.split('-').map(Number);
+      const awal = new Date(Date.UTC(th, bl - 1, 1));
+      const akhir = new Date(Date.UTC(th, bl, 0));
+      dari = awal.toISOString().slice(0, 10);
+      sampai = akhir.toISOString().slice(0, 10);
+      label = new Date(Date.UTC(th, bl - 1, 1)).toLocaleDateString('id-ID', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      });
+    }
+
+    const [kas, bill, plgBaru, tiket, piutang] = await Promise.all([
+      db.query(
+        `SELECT
+           COALESCE(SUM(CASE WHEN UPPER(jenis) IN ('MASUK','PEMASUKAN') THEN nominal ELSE 0 END), 0)::numeric AS masuk,
+           COALESCE(SUM(CASE WHEN UPPER(jenis) NOT IN ('MASUK','PEMASUKAN') THEN nominal ELSE 0 END), 0)::numeric AS keluar,
+           COUNT(*)::int AS jumlah_transaksi
+         FROM keuangan_cashflow
+         WHERE tenant_id = $1 AND tanggal >= $2::date AND tanggal <= $3::date`,
+        [tenantId, dari, sampai]
+      ),
+      db.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) = 'LUNAS')::int AS lunas,
+           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) NOT IN ('LUNAS','NONAKTIF'))::int AS belum,
+           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) = 'ISOLIR')::int AS isolir,
+           COALESCE(SUM(b.total_tagihan) FILTER (WHERE UPPER(b.status_bayar) = 'LUNAS'), 0)::numeric AS nilai_lunas,
+           COALESCE(SUM(b.total_tagihan) FILTER (WHERE UPPER(b.status_bayar) NOT IN ('LUNAS','NONAKTIF')), 0)::numeric AS nilai_belum
+         FROM billing_pelanggan b
+         LEFT JOIN pelanggan p ON p.id = b.pelanggan_id AND p.tenant_id = b.tenant_id
+         WHERE b.tenant_id = $1
+           AND LOWER(TRIM(COALESCE(p.kriteria,''))) <> 'freedom'`,
+        [tenantId]
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS jumlah
+           FROM pelanggan
+          WHERE tenant_id = $1 AND tgl_pasang >= $2::date AND tgl_pasang <= $3::date`,
+        [tenantId, dari, sampai]
+      ),
+      db.query(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE status = 'Selesai')::int AS selesai,
+           COUNT(*) FILTER (WHERE sla_status = 'Tepat Waktu')::int AS tepat_waktu,
+           COUNT(*) FILTER (WHERE sla_status = 'Terlambat')::int AS terlambat
+         FROM tiket_gangguan
+         WHERE tenant_id = $1 AND created_at::date >= $2::date AND created_at::date <= $3::date`,
+        [tenantId, dari, sampai]
+      ),
+      db.query(
+        `SELECT
+           COALESCE(SUM(CASE WHEN tipe_pihak = 'DEBITUR' THEN sisa_tagihan ELSE 0 END), 0)::numeric AS total_piutang,
+           COALESCE(SUM(CASE WHEN tipe_pihak = 'KREDITUR' THEN sisa_tagihan ELSE 0 END), 0)::numeric AS total_hutang
+         FROM keuangan_piutang WHERE tenant_id = $1`,
+        [tenantId]
+      ).catch(() => ({ rows: [{ total_piutang: 0, total_hutang: 0 }] })),
+    ]);
+
+    const k = kas.rows[0] || {};
+    const b = bill.rows[0] || {};
+    const t = tiket.rows[0] || {};
+    const p = piutang.rows[0] || {};
+
+    const masuk = Number(k.masuk || 0);
+    const keluar = Number(k.keluar || 0);
+    const totalTagihan = Number(b.lunas || 0) + Number(b.belum || 0);
+
+    res.json({
+      ok: true,
+      periode: { mode, dari, sampai, label },
+      kas: {
+        masuk,
+        keluar,
+        laba_bersih: masuk - keluar,
+        jumlah_transaksi: Number(k.jumlah_transaksi || 0),
+      },
+      billing: {
+        lunas: Number(b.lunas || 0),
+        belum: Number(b.belum || 0),
+        isolir: Number(b.isolir || 0),
+        nilai_lunas: Number(b.nilai_lunas || 0),
+        nilai_belum: Number(b.nilai_belum || 0),
+        tingkat_penagihan: totalTagihan > 0 ? Math.round((Number(b.lunas || 0) / totalTagihan) * 100) : 0,
+      },
+      pelanggan_baru: Number(plgBaru.rows[0]?.jumlah || 0),
+      tiket: {
+        total: Number(t.total || 0),
+        selesai: Number(t.selesai || 0),
+        tepat_waktu: Number(t.tepat_waktu || 0),
+        terlambat: Number(t.terlambat || 0),
+      },
+      piutang: {
+        total_piutang: Number(p.total_piutang || 0),
+        total_hutang: Number(p.total_hutang || 0),
+      },
+      dibuat_pada: new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// POST /api/billing/keuangan/laporan/arsip - Simpan laporan ke arsip
+router.post('/keuangan/laporan/arsip', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+  try {
+    await ensureKeuanganSchema();
+    const tenantId = req.user.tenant_id;
+    const data = req.body?.data;
+    const label = String(req.body?.label || '').trim();
+
+    if (!data || !label) {
+      return res.status(400).json({ ok: false, error: 'Data laporan dan label periode wajib diisi.' });
+    }
+
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS laporan_arsip (
+        id SERIAL PRIMARY KEY,
+        tenant_id INTEGER NOT NULL DEFAULT 1,
+        label VARCHAR(120) NOT NULL,
+        dari DATE,
+        sampai DATE,
+        isi JSONB NOT NULL,
+        dibuat_oleh VARCHAR(150) DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    const ins = await db.query(
+      `INSERT INTO laporan_arsip (tenant_id, label, dari, sampai, isi, dibuat_oleh)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6) RETURNING id, label, created_at`,
+      [
+        tenantId,
+        label,
+        data.periode?.dari || null,
+        data.periode?.sampai || null,
+        JSON.stringify(data),
+        req.user.nama || req.user.username,
+      ]
+    );
+
+    res.json({ ok: true, message: `Laporan ${label} tersimpan di arsip.`, data: ins.rows[0] });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/billing/keuangan/laporan/arsip - Daftar arsip laporan
+router.get('/keuangan/laporan/arsip', async (req, res) => {
+  try {
+    await ensureKeuanganSchema();
+    const tenantId = req.user.tenant_id;
+    const list = await db.query(
+      `SELECT id, label, dari, sampai, dibuat_oleh, created_at
+         FROM laporan_arsip WHERE tenant_id = $1 ORDER BY id DESC LIMIT 60`,
+      [tenantId]
+    ).catch(() => ({ rows: [] }));
+    res.json({ ok: true, data: list.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/billing/keuangan/laporan/arsip/:id - Detail satu arsip
+router.get('/keuangan/laporan/arsip/:id', async (req, res) => {
+  try {
+    await ensureKeuanganSchema();
+    const tenantId = req.user.tenant_id;
+    const id = Number(req.params.id);
+    const r = await db.query(
+      `SELECT id, label, dari, sampai, isi, dibuat_oleh, created_at
+         FROM laporan_arsip WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, id]
+    ).catch(() => ({ rows: [] }));
+    if (r.rows.length === 0) return res.status(404).json({ ok: false, error: 'Arsip laporan tidak ditemukan.' });
+    res.json({ ok: true, data: r.rows[0] });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// DELETE /api/billing/keuangan/laporan/arsip/:id
+router.delete('/keuangan/laporan/arsip/:id', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+  try {
+    await ensureKeuanganSchema();
+    const tenantId = req.user.tenant_id;
+    const id = Number(req.params.id);
+    const del = await db.query('DELETE FROM laporan_arsip WHERE tenant_id = $1 AND id = $2', [tenantId, id]).catch(() => ({ rowCount: 0 }));
+    if (del.rowCount === 0) return res.status(404).json({ ok: false, error: 'Arsip tidak ditemukan.' });
+    res.json({ ok: true, message: 'Arsip laporan dihapus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
 // POST /api/billing/keuangan/piutang
 router.post('/keuangan/piutang', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
   try {

@@ -88,6 +88,11 @@
             <span>Tiket Gangguan</span>
             <span class="badge bg-rose-soft text-rose ms-1 mono-num" id="badge-tab-tgg">0</span>
         </button>
+
+        <button type="button" class="keu-subtab-btn" id="tab-btn-sla" onclick="switchTiketTab('sla')">
+            <i class="bi bi-stopwatch"></i>
+            <span>Kinerja & SLA</span>
+        </button>
     </div>
 
     <!-- ================= PANEL 1: TIKET PSB (SELF-SERVICE LINK) ================= -->
@@ -213,6 +218,79 @@
             class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
             <small id="tgg-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 tiket</small>
             <div id="tgg-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 3: KINERJA & SLA ================= -->
+    <div id="panel-tiket-sla" class="surface-card d-none">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h6 class="fw-800 mb-0 d-inline">Kinerja & SLA Tiket Gangguan</h6>
+                <span class="badge bg-indigo-soft text-indigo ms-2 mono-num" id="sla-jumlah">0 tiket</span>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="date" id="sla-dari" class="form-control form-control-sm mono-num" style="width: 150px;"
+                    onchange="muatSlaTiket()">
+                <span class="text-muted-custom small">s/d</span>
+                <input type="date" id="sla-sampai" class="form-control form-control-sm mono-num" style="width: 150px;"
+                    onchange="muatSlaTiket()">
+                <button type="button" class="btn btn-sm btn-subtle" onclick="muatSlaTiket(true)">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Muat Ulang
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-2 mb-3" id="sla-cards"></div>
+
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="small fw-800 text-uppercase text-muted-custom mb-2">
+                    <i class="bi bi-person-badge me-1"></i>Kinerja per Teknisi
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-modern align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="small">Teknisi</th>
+                                <th class="small text-center">Total</th>
+                                <th class="small text-center">Selesai</th>
+                                <th class="small text-center">Diproses</th>
+                                <th class="small text-center">Terlambat</th>
+                                <th class="small text-end">Rata-rata</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sla-tbody-teknisi">
+                            <tr class="empty-row">
+                                <td colspan="6" class="text-center text-muted-custom py-3">Memuat...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="small fw-800 text-uppercase text-muted-custom mb-2">
+                    <i class="bi bi-flag me-1"></i>Rekap per Prioritas
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-modern align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="small">Prioritas</th>
+                                <th class="small text-center">Total</th>
+                                <th class="small text-center">Tepat</th>
+                                <th class="small text-center">Telat</th>
+                                <th class="small text-end">Rata-rata</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sla-tbody-prioritas">
+                            <tr class="empty-row">
+                                <td colspan="5" class="text-center text-muted-custom py-3">Memuat...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </section>

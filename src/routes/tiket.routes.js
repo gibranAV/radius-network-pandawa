@@ -118,6 +118,37 @@ async function ensureTiketTables() {
     );
   `);
 
+  // Kolom pendukung SLA & riwayat progres tiket
+  await db.query(`
+    ALTER TABLE tiket_gangguan
+      ADD COLUMN IF NOT EXISTS teknisi_id INTEGER NULL,
+      ADD COLUMN IF NOT EXISTS target_respon_menit INTEGER NULL,
+      ADD COLUMN IF NOT EXISTS target_selesai_menit INTEGER NULL,
+      ADD COLUMN IF NOT EXISTS diambil_pada TIMESTAMPTZ NULL,
+      ADD COLUMN IF NOT EXISTS menit_penyelesaian INTEGER NULL,
+      ADD COLUMN IF NOT EXISTS sla_status VARCHAR(30) DEFAULT 'Berjalan'
+  `);
+
+  // Riwayat progres tiket: siapa mengubah apa dan kapan
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS tiket_riwayat (
+      id SERIAL PRIMARY KEY,
+      tenant_id INTEGER NOT NULL DEFAULT 1,
+      tiket_id INTEGER NOT NULL,
+      status_lama VARCHAR(30) DEFAULT '',
+      status_baru VARCHAR(30) DEFAULT '',
+      teknisi_lama VARCHAR(100) DEFAULT '',
+      teknisi_baru VARCHAR(100) DEFAULT '',
+      catatan TEXT DEFAULT '',
+      diubah_oleh VARCHAR(150) DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_tiket_riwayat_tiket
+      ON tiket_riwayat (tenant_id, tiket_id, created_at DESC)
+  `).catch(() => {});
+
   // Bersihkan draft kedaluwarsa saat startup & jadwalkan pembersihan berkala tiap 6 jam
   await cleanupExpiredPsbDrafts();
   const cleanupTimer = setInterval(() => {
@@ -454,11 +485,24 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
       return res.status(400).json({ ok: false, error: 'Nama Pelanggan dan Keluhan Gangguan wajib diisi.' });
     }
 
+    // Target SLA default per prioritas (menit). Bisa diubah lewat body.
+    const slaDefault = {
+      Urgent: { respon: 30, selesai: 240 },
+      Darurat: { respon: 30, selesai: 240 },
+      Tinggi: { respon: 60, selesai: 480 },
+      Normal: { respon: 120, selesai: 1440 },
+      Rendah: { respon: 240, selesai: 2880 },
+    };
+    const sla = slaDefault[prioritas] || slaDefault.Normal;
+    const targetRespon = Number(req.body.target_respon_menit) || sla.respon;
+    const targetSelesai = Number(req.body.target_selesai_menit) || sla.selesai;
+
     const ins = await db.query(
       `INSERT INTO tiket_gangguan (
         tenant_id, kode_tiket, pelanggan_id, nama_pelanggan, no_hp, pppoe_user,
-        nama_odp, port_odp, alamat, koordinat, kategori, prioritas, keluhan, teknisi, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'Open') RETURNING *`,
+        nama_odp, port_odp, alamat, koordinat, kategori, prioritas, keluhan, teknisi, status,
+        target_respon_menit, target_selesai_menit
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'Open',$15,$16) RETURNING *`,
       [
         tenantId,
         kode_tiket,
@@ -474,12 +518,29 @@ router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
         prioritas,
         keluhan,
         teknisi,
+        targetRespon,
+        targetSelesai,
       ]
     );
 
+    // Catat riwayat awal
+    await db
+      .query(
+        `INSERT INTO tiket_riwayat (tenant_id, tiket_id, status_lama, status_baru, teknisi_baru, catatan, diubah_oleh)
+         VALUES ($1, $2, '', 'Open', $3, $4, $5)`,
+        [
+          tenantId,
+          ins.rows[0].id,
+          teknisi,
+          `Tiket dibuat. Prioritas ${prioritas}. Target SLA: respon ${targetRespon} menit, selesai ${targetSelesai} menit.`,
+          req.user.nama || req.user.username,
+        ]
+      )
+      .catch(() => {});
+
     res.json({
       ok: true,
-      message: `Tiket Gangguan ${kode_tiket} berhasil dibuat.`,
+      message: `Tiket Gangguan ${kode_tiket} berhasil dibuat (SLA: selesai ${targetSelesai} menit).`,
       data: ins.rows[0],
     });
   } catch (err) {
@@ -503,18 +564,191 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
       req.body.teknisi !== undefined ? toCapitalizedCase(String(req.body.teknisi).trim()) : old.teknisi;
     const status = req.body.status !== undefined ? String(req.body.status).trim() : old.status;
     const isNowSelesai = status === 'Selesai' && old.status !== 'Selesai';
+    const isNowDiambil = (status === 'Diproses' || status === 'Selesai') && !old.diambil_pada;
+
+    // Hitung menit penyelesaian & status SLA saat tiket selesai
+    let menitPenyelesaian = old.menit_penyelesaian;
+    let slaStatus = old.sla_status || 'Berjalan';
+    if (isNowSelesai) {
+      const mulai = old.created_at ? new Date(old.created_at).getTime() : Date.now();
+      menitPenyelesaian = Math.max(0, Math.round((Date.now() - mulai) / 60000));
+      const target = Number(old.target_selesai_menit || 1440);
+      slaStatus = menitPenyelesaian <= target ? 'Tepat Waktu' : 'Terlambat';
+    } else if (status === 'Diproses' && slaStatus !== 'Terlambat') {
+      // SLA respons: apakah teknisi mengambil tiket dalam batas waktu
+      const mulai = old.created_at ? new Date(old.created_at).getTime() : Date.now();
+      const menitSejakDibuat = Math.round((Date.now() - mulai) / 60000);
+      const targetRespon = Number(old.target_respon_menit || 120);
+      if (menitSejakDibuat > targetRespon) slaStatus = 'Terlambat';
+      else slaStatus = 'Berjalan';
+    } else if (status === 'Open' && slaStatus !== 'Terlambat') {
+      const mulai = old.created_at ? new Date(old.created_at).getTime() : Date.now();
+      const menitSejakDibuat = Math.round((Date.now() - mulai) / 60000);
+      const targetRespon = Number(old.target_respon_menit || 120);
+      if (menitSejakDibuat > targetRespon) slaStatus = 'Terlambat';
+    }
 
     const upd = await db.query(
       `UPDATE tiket_gangguan SET
         kategori = $1, prioritas = $2, keluhan = $3, tindakan = $4,
         teknisi = $5, status = $6,
-        resolved_at = CASE WHEN $7 THEN NOW() ELSE resolved_at END,
+        resolved_at = CASE WHEN $7::boolean THEN NOW() ELSE resolved_at END,
+        diambil_pada = CASE WHEN $10::boolean THEN COALESCE(diambil_pada, NOW()) ELSE diambil_pada END,
+        menit_penyelesaian = $11,
+        sla_status = $12,
         updated_at = NOW()
        WHERE id = $8 AND tenant_id = $9 RETURNING *`,
-      [kategori, prioritas, keluhan, tindakan, teknisi, status, isNowSelesai, id, tenantId]
+      [
+        kategori,
+        prioritas,
+        keluhan,
+        tindakan,
+        teknisi,
+        status,
+        isNowSelesai,
+        id,
+        tenantId,
+        isNowDiambil,
+        menitPenyelesaian,
+        slaStatus,
+      ]
     );
 
-    res.json({ ok: true, message: `Tiket ${old.kode_tiket} diperbarui (${status}).`, data: upd.rows[0] });
+    // Catat riwayat progres bila ada perubahan berarti
+    const bagianRiwayat = [];
+    if (status !== old.status) bagianRiwayat.push(`Status: ${old.status} → ${status}`);
+    if (teknisi !== old.teknisi) bagianRiwayat.push(`Teknisi: ${old.teknisi || '-'} → ${teknisi || '-'}`);
+    if (tindakan && tindakan !== old.tindakan) bagianRiwayat.push('Tindakan diperbarui');
+
+    if (bagianRiwayat.length > 0) {
+      await db
+        .query(
+          `INSERT INTO tiket_riwayat (tenant_id, tiket_id, status_lama, status_baru, teknisi_lama, teknisi_baru, catatan, diubah_oleh)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            tenantId,
+            id,
+            old.status || '',
+            status,
+            old.teknisi || '',
+            teknisi || '',
+            bagianRiwayat.join(' • ') + (isNowSelesai ? ` • Selesai dalam ${menitPenyelesaian} menit (${slaStatus})` : ''),
+            req.user.nama || req.user.username,
+          ]
+        )
+        .catch(() => {});
+    }
+
+    res.json({
+      ok: true,
+      message: `Tiket ${old.kode_tiket} diperbarui (${status})${isNowSelesai ? ` — selesai dalam ${menitPenyelesaian} menit, ${slaStatus}` : ''}.`,
+      data: upd.rows[0],
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/tiket/gangguan/sla - Rekap kinerja & SLA tiket gangguan
+router.get('/gangguan/sla', async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const dari = String(req.query.dari || '').trim() || null;
+    const sampai = String(req.query.sampai || '').trim() || null;
+
+    const kondisi = ['tenant_id = $1'];
+    const nilai = [tenantId];
+    if (dari) {
+      nilai.push(dari);
+      kondisi.push(`created_at >= $${nilai.length}::date`);
+    }
+    if (sampai) {
+      nilai.push(sampai);
+      kondisi.push(`created_at < ($${nilai.length}::date + INTERVAL '1 day')`);
+    }
+    const where = kondisi.join(' AND ');
+
+    const ringkas = await db.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE status = 'Selesai')::int AS selesai,
+         COUNT(*) FILTER (WHERE status = 'Open')::int AS open,
+         COUNT(*) FILTER (WHERE status = 'Diproses')::int AS diproses,
+         COUNT(*) FILTER (WHERE sla_status = 'Tepat Waktu')::int AS tepat_waktu,
+         COUNT(*) FILTER (WHERE sla_status = 'Terlambat')::int AS terlambat,
+         COUNT(*) FILTER (WHERE status = 'Selesai' AND sla_status = 'Berjalan')::int AS selesai_tanpa_sla,
+         COALESCE(ROUND(AVG(menit_penyelesaian) FILTER (WHERE menit_penyelesaian IS NOT NULL)), 0)::int AS rata_menit,
+         COALESCE(MAX(menit_penyelesaian), 0)::int AS maks_menit
+       FROM tiket_gangguan WHERE ${where}`,
+      nilai
+    );
+
+    const perTeknisi = await db.query(
+      `SELECT
+         COALESCE(NULLIF(TRIM(teknisi), ''), '(Belum ditugaskan)') AS teknisi,
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE status = 'Selesai')::int AS selesai,
+         COUNT(*) FILTER (WHERE status = 'Diproses')::int AS diproses,
+         COUNT(*) FILTER (WHERE sla_status = 'Terlambat')::int AS terlambat,
+         COALESCE(ROUND(AVG(menit_penyelesaian) FILTER (WHERE menit_penyelesaian IS NOT NULL)), 0)::int AS rata_menit
+       FROM tiket_gangguan
+       WHERE ${where}
+       GROUP BY COALESCE(NULLIF(TRIM(teknisi), ''), '(Belum ditugaskan)')
+       ORDER BY selesai DESC, total DESC`,
+      nilai
+    );
+
+    const perPrioritas = await db.query(
+      `SELECT
+         prioritas,
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE sla_status = 'Tepat Waktu')::int AS tepat_waktu,
+         COUNT(*) FILTER (WHERE sla_status = 'Terlambat')::int AS terlambat,
+         COALESCE(ROUND(AVG(menit_penyelesaian) FILTER (WHERE menit_penyelesaian IS NOT NULL)), 0)::int AS rata_menit
+       FROM tiket_gangguan
+       WHERE ${where}
+       GROUP BY prioritas
+       ORDER BY total DESC`,
+      nilai
+    );
+
+    const r = ringkas.rows[0] || {};
+    const totalSelesai = Number(r.selesai || 0);
+    const tepat = Number(r.tepat_waktu || 0);
+
+    res.json({
+      ok: true,
+      ringkasan: {
+        ...r,
+        persen_tepat_waktu: totalSelesai > 0 ? Math.round((tepat / totalSelesai) * 100) : 0,
+      },
+      per_teknisi: perTeknisi.rows,
+      per_prioritas: perPrioritas.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/tiket/gangguan/:id/riwayat - Riwayat progres satu tiket
+router.get('/gangguan/:id/riwayat', async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) return res.status(400).json({ ok: false, error: 'ID tiket tidak valid.' });
+
+    const cek = await db.query('SELECT id, kode_tiket, created_at, resolved_at, menit_penyelesaian, sla_status, target_respon_menit, target_selesai_menit FROM tiket_gangguan WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    if (cek.rows.length === 0) return res.status(404).json({ ok: false, error: 'Tiket tidak ditemukan.' });
+
+    const riwayat = await db.query(
+      `SELECT id, status_lama, status_baru, teknisi_lama, teknisi_baru, catatan, diubah_oleh, created_at
+         FROM tiket_riwayat
+        WHERE tenant_id = $1 AND tiket_id = $2
+        ORDER BY id ASC`,
+      [tenantId, id]
+    );
+
+    res.json({ ok: true, tiket: cek.rows[0], riwayat: riwayat.rows });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

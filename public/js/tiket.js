@@ -227,25 +227,138 @@ function updateTiketKpi() {
 }
 
 function switchTiketTab(tab) {
-  activeTiketTab = tab === "gangguan" ? "gangguan" : "psb";
+  activeTiketTab = tab === "gangguan" ? "gangguan" : tab === "sla" ? "sla" : "psb";
   closeInlineForm("tiket-inline-form-container");
 
   const btnPsb = document.getElementById("tab-btn-psb");
   const btnGgn = document.getElementById("tab-btn-gangguan");
+  const btnSla = document.getElementById("tab-btn-sla");
   const panelPsb = document.getElementById("panel-tiket-psb");
   const panelGgn = document.getElementById("panel-tiket-gangguan");
+  const panelSla = document.getElementById("panel-tiket-sla");
   const primaryLabel = document.getElementById("btn-tiket-primary-label");
+  const primaryBtn = document.getElementById("btn-tiket-primary-action");
 
   if (btnPsb) btnPsb.classList.toggle("active", activeTiketTab === "psb");
   if (btnGgn) btnGgn.classList.toggle("active", activeTiketTab === "gangguan");
+  if (btnSla) btnSla.classList.toggle("active", activeTiketTab === "sla");
   if (panelPsb) panelPsb.classList.toggle("d-none", activeTiketTab !== "psb");
   if (panelGgn) panelGgn.classList.toggle("d-none", activeTiketTab !== "gangguan");
+  if (panelSla) panelSla.classList.toggle("d-none", activeTiketTab !== "sla");
+
+  // Tombol aksi utama tidak relevan di tab SLA
+  if (primaryBtn) primaryBtn.classList.toggle("d-none", activeTiketTab === "sla");
 
   if (primaryLabel) {
     primaryLabel.textContent =
       activeTiketTab === "psb" ? "Buat Link PSB" : "Buat Tiket Gangguan";
   }
+
+  if (activeTiketTab === "sla") muatSlaTiket();
 }
+
+// ================= KINERJA & SLA TIKET =================
+function fmtMenitTiket(menit) {
+  const m = Number(menit || 0);
+  if (!m) return "-";
+  if (m < 60) return `${m} mnt`;
+  const jam = Math.floor(m / 60);
+  const sisa = m % 60;
+  if (jam < 24) return `${jam}j ${sisa}m`;
+  const hari = Math.floor(jam / 24);
+  return `${hari}h ${jam % 24}j`;
+}
+
+async function muatSlaTiket() {
+  const cards = document.getElementById("sla-cards");
+  if (!cards) return;
+
+  const dari = document.getElementById("sla-dari")?.value || "";
+  const sampai = document.getElementById("sla-sampai")?.value || "";
+  const qs = new URLSearchParams();
+  if (dari) qs.set("dari", dari);
+  if (sampai) qs.set("sampai", sampai);
+
+  try {
+    const res = await apiFetch(`/api/tiket/gangguan/sla${qs.toString() ? "?" + qs.toString() : ""}`);
+    const r = res.ringkasan || {};
+
+    const elJumlah = document.getElementById("sla-jumlah");
+    if (elJumlah) elJumlah.textContent = `${r.total || 0} tiket`;
+
+    cards.innerHTML = `
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Tepat Waktu</div>
+          <div class="fw-800 mono-num fs-5 text-emerald">${r.tepat_waktu || 0}</div>
+          <div class="small text-muted-custom">${r.persen_tepat_waktu || 0}% dari selesai</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Terlambat</div>
+          <div class="fw-800 mono-num fs-5 ${(r.terlambat || 0) > 0 ? "text-rose" : "text-muted-custom"}">${r.terlambat || 0}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Rata-rata Selesai</div>
+          <div class="fw-800 mono-num fs-5 text-primary">${fmtMenitTiket(r.rata_menit)}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">Masih Berjalan</div>
+          <div class="fw-800 mono-num fs-5 text-amber">${(r.open || 0) + (r.diproses || 0)}</div>
+          <div class="small text-muted-custom">${r.open || 0} open • ${r.diproses || 0} diproses</div>
+        </div>
+      </div>`;
+
+    const tbT = document.getElementById("sla-tbody-teknisi");
+    if (tbT) {
+      const list = res.per_teknisi || [];
+      tbT.innerHTML =
+        list
+          .map(
+            (x) => `<tr>
+              <td class="small">${escapeHtmlTiket(x.teknisi || "-")}</td>
+              <td class="small mono-num text-center">${x.total || 0}</td>
+              <td class="small mono-num text-center text-emerald">${x.selesai || 0}</td>
+              <td class="small mono-num text-center">${x.diproses || 0}</td>
+              <td class="small mono-num text-center ${(x.terlambat || 0) > 0 ? "text-rose" : ""}">${x.terlambat || 0}</td>
+              <td class="small mono-num text-end">${fmtMenitTiket(x.rata_menit)}</td>
+            </tr>`
+          )
+          .join("") ||
+        `<tr class="empty-row"><td colspan="6" class="text-center text-muted-custom py-3">Belum ada data tiket.</td></tr>`;
+    }
+
+    const tbP = document.getElementById("sla-tbody-prioritas");
+    if (tbP) {
+      const list = res.per_prioritas || [];
+      tbP.innerHTML =
+        list
+          .map(
+            (x) => `<tr>
+              <td class="small">${escapeHtmlTiket(x.prioritas || "-")}</td>
+              <td class="small mono-num text-center">${x.total || 0}</td>
+              <td class="small mono-num text-center text-emerald">${x.tepat_waktu || 0}</td>
+              <td class="small mono-num text-center ${(x.terlambat || 0) > 0 ? "text-rose" : ""}">${x.terlambat || 0}</td>
+              <td class="small mono-num text-end">${fmtMenitTiket(x.rata_menit)}</td>
+            </tr>`
+          )
+          .join("") ||
+        `<tr class="empty-row"><td colspan="5" class="text-center text-muted-custom py-3">Belum ada data tiket.</td></tr>`;
+    }
+  } catch (err) {
+    if (cards) {
+      cards.innerHTML = `<div class="col-12"><div class="small text-rose">Gagal memuat SLA: ${escapeHtmlTiket(err.message)}</div></div>`;
+    }
+  }
+}
+
+window.muatSlaTiket = muatSlaTiket;
+window.switchTiketTab = switchTiketTab;
 
 function handleTiketPrimaryAction() {
   if (activeTiketTab === "psb") {

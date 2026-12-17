@@ -138,6 +138,10 @@
             <i class="bi bi-book-half"></i>
             <span>Piutang & Hutang <small class="opacity-75 fw-500">(Debitur & Kreditur)</small></span>
         </button>
+        <button type="button" class="keu-subtab-btn" id="tab-btn-laporan" onclick="pindahTabKeuangan('laporan')">
+            <i class="bi bi-file-earmark-bar-graph"></i>
+            <span>Laporan Periodik <small class="opacity-75 fw-500">(Cetak & Arsip)</small></span>
+        </button>
     </div>
 
     <!-- ================= PANEL 1: CASHFLOW ================= -->
@@ -297,6 +301,63 @@
                 Menampilkan 0–0 dari 0 catatan
             </small>
             <div id="pk-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL 3: LAPORAN PERIODIK ================= -->
+    <div id="panel-keu-laporan" class="surface-card d-none">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <div class="section-icon bg-emerald-soft text-emerald"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                <div>
+                    <h6 class="fw-800 mb-0">Laporan Periodik Usaha</h6>
+                    <small class="text-muted-custom" id="lap-subjudul">Ringkasan pendapatan, pelanggan & tiket</small>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="month" id="lap-periode" class="form-control form-control-sm mono-num" style="width: 150px;"
+                    onchange="muatLaporanPeriodik()">
+                <button type="button" class="btn btn-sm btn-subtle" onclick="cetakLaporanPeriodik()">
+                    <i class="bi bi-printer me-1"></i>Cetak / PDF
+                </button>
+                <button type="button" class="btn btn-sm btn-primary-solid" onclick="arsipkanLaporanPeriodik()">
+                    <i class="bi bi-archive me-1"></i>Simpan ke Arsip
+                </button>
+            </div>
+        </div>
+
+        <div id="lap-ringkasan" class="mb-3"></div>
+
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="small fw-800 text-uppercase text-muted-custom mb-2">
+                    <i class="bi bi-archive-fill me-1"></i>Arsip Laporan Tersimpan
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-modern align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="small">Periode</th>
+                                <th class="small">Disimpan</th>
+                                <th class="small">Oleh</th>
+                                <th class="small text-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lap-tbody-arsip">
+                            <tr class="empty-row">
+                                <td colspan="4" class="text-center text-muted-custom py-3">Memuat arsip...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="alert alert-info small mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Laporan dihitung dari data kas, tagihan, pelanggan baru, dan tiket pada periode terpilih.
+                    Klik <strong>Simpan ke Arsip</strong> agar angka periode ini tersimpan permanen untuk evaluasi usaha.
+                </div>
+            </div>
         </div>
     </div>
 </section>
