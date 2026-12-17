@@ -111,10 +111,40 @@ async function ensureBroadcastTablesAndSeed() {
       provider VARCHAR(30) NOT NULL DEFAULT 'LINKED_DEVICE',
       api_url VARCHAR(255) DEFAULT '',
       api_token VARCHAR(255) DEFAULT '',
-      delay_min INTEGER NOT NULL DEFAULT 8,
-      delay_max INTEGER NOT NULL DEFAULT 15,
+      delay_min INTEGER NOT NULL DEFAULT 30,
+      delay_max INTEGER NOT NULL DEFAULT 60,
       updated_at TIMESTAMP DEFAULT NOW()
     );
+  `);
+
+  // Kolom pengaturan pengingat otomatis (migrasi aman untuk database lama)
+  await db.query(`
+    ALTER TABLE wa_settings
+      ADD COLUMN IF NOT EXISTS reminder_aktif BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS reminder_hari_sebelum INTEGER DEFAULT 3,
+      ADD COLUMN IF NOT EXISTS reminder_jam_mulai INTEGER DEFAULT 9,
+      ADD COLUMN IF NOT EXISTS reminder_jam_selesai INTEGER DEFAULT 16,
+      ADD COLUMN IF NOT EXISTS reminder_batas_harian INTEGER DEFAULT 50,
+      ADD COLUMN IF NOT EXISTS reminder_terakhir_jalan DATE
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS wa_reminder_log (
+      id SERIAL PRIMARY KEY,
+      tenant_id INTEGER NOT NULL DEFAULT 1,
+      pelanggan_id INTEGER NOT NULL,
+      billing_id INTEGER,
+      periode VARCHAR(20) DEFAULT '',
+      jenis VARCHAR(30) DEFAULT 'PENGINGAT',
+      no_hp VARCHAR(40) DEFAULT '',
+      status VARCHAR(20) DEFAULT 'DIKIRIM',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+
+  await db.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reminder_unik
+      ON wa_reminder_log (tenant_id, pelanggan_id, periode, jenis)
   `);
 
   await db.query(`
@@ -134,7 +164,7 @@ async function ensureBroadcastTablesAndSeed() {
 
   await db.query(`
     INSERT INTO wa_settings (id, provider, delay_min, delay_max)
-    VALUES (1, 'LINKED_DEVICE', 8, 15)
+    VALUES (1, 'LINKED_DEVICE', 30, 60)
     ON CONFLICT (id) DO NOTHING;
   `);
 
@@ -197,8 +227,13 @@ async function getWaSettings() {
       provider: "LINKED_DEVICE",
       api_url: "",
       api_token: "",
-      delay_min: 8,
-      delay_max: 15,
+      delay_min: 30,
+      delay_max: 60,
+      reminder_aktif: false,
+      reminder_hari_sebelum: 3,
+      reminder_jam_mulai: 9,
+      reminder_jam_selesai: 16,
+      reminder_batas_harian: 50,
     }
   );
 }
@@ -442,9 +477,11 @@ async function processNextQueueItem() {
           );
         }
 
-        // Hitung jeda acak (random delay) dalam milidetik
-        const minSec = Math.max(2, Number(cfg.delay_min) || 8);
-        const maxSec = Math.max(minSec, Number(cfg.delay_max) || 15);
+        // Hitung jeda acak (random delay) dalam milidetik.
+        // Default 30–60 detik: lebih lambat namun jauh lebih aman untuk
+        // nomor WhatsApp pribadi (Linked Device) agar tidak diblokir.
+        const minSec = Math.max(5, Number(cfg.delay_min) || 30);
+        const maxSec = Math.max(minSec, Number(cfg.delay_max) || 60);
         const randomSec = Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec;
         nextDelayMs = randomSec * 1000;
       } else {

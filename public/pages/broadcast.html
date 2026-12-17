@@ -236,15 +236,55 @@
               <div class="row g-2">
                 <div class="col-6">
                   <label class="small text-muted-custom">Jeda Minimal (Detik)</label>
-                  <input type="number" id="gw-delay-min" class="form-control mono-num" min="2" max="120" value="8" required>
+                  <input type="number" id="gw-delay-min" class="form-control mono-num" min="5" max="300" value="30" required>
                 </div>
                 <div class="col-6">
                   <label class="small text-muted-custom">Jeda Maksimal (Detik)</label>
-                  <input type="number" id="gw-delay-max" class="form-control mono-num" min="3" max="180" value="15" required>
+                  <input type="number" id="gw-delay-max" class="form-control mono-num" min="6" max="600" value="60" required>
                 </div>
               </div>
               <div class="small text-muted-custom mt-2">
                 Server akan mengacak jeda antara minimal & maksimal detik tiap pengiriman massal agar akun WA operasional tetap aman.
+                Default 30–60 detik direkomendasikan untuk nomor WhatsApp pribadi.
+              </div>
+            </div>
+
+            <!-- Pengingat Tagihan Otomatis -->
+            <div class="bc-editor-box mt-3">
+              <label class="form-label small fw-700 mb-2">
+                <i class="bi bi-alarm-fill text-primary me-1"></i> Pengingat Tagihan Otomatis
+              </label>
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="gw-reminder-aktif" onchange="toggleFormPengingat()">
+                <label class="form-check-label small fw-600" for="gw-reminder-aktif">Aktifkan pengingat otomatis</label>
+              </div>
+              <div id="gw-reminder-fields">
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="small text-muted-custom">Kirim H-</label>
+                    <input type="number" id="gw-reminder-hari" class="form-control mono-num" min="0" max="30" value="3">
+                    <div class="form-text small" style="font-size:0.7rem;">Hari sebelum jatuh tempo</div>
+                  </div>
+                  <div class="col-6">
+                    <label class="small text-muted-custom">Batas Harian</label>
+                    <input type="number" id="gw-reminder-batas" class="form-control mono-num" min="1" max="500" value="50">
+                    <div class="form-text small" style="font-size:0.7rem;">Maksimal pesan/hari</div>
+                  </div>
+                  <div class="col-6">
+                    <label class="small text-muted-custom">Jam Mulai (WIB)</label>
+                    <input type="number" id="gw-reminder-mulai" class="form-control mono-num" min="0" max="23" value="9">
+                  </div>
+                  <div class="col-6">
+                    <label class="small text-muted-custom">Jam Selesai (WIB)</label>
+                    <input type="number" id="gw-reminder-selesai" class="form-control mono-num" min="1" max="24" value="16">
+                  </div>
+                </div>
+                <div class="small text-muted-custom mt-2">
+                  Kirim hanya pada jam tersebut. Satu pelanggan menerima maksimal satu pengingat per periode tagihan.
+                </div>
+                <button type="button" class="btn btn-sm btn-subtle mt-2 w-100" onclick="jalankanPengingatSekarang()">
+                  <i class="bi bi-play-fill me-1"></i>Jalankan Pengingat Sekarang
+                </button>
               </div>
             </div>
 

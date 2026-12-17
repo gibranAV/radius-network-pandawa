@@ -517,14 +517,33 @@ function toggleFormProviderGateway() {
   if (cardQr) cardQr.style.display = prov === "LINKED_DEVICE" ? "block" : "none";
 }
 
+// Tampilkan/sembunyikan detail pengingat sesuai sakelar
+function toggleFormPengingat() {
+  const aktif = document.getElementById("gw-reminder-aktif")?.checked;
+  const box = document.getElementById("gw-reminder-fields");
+  if (box) box.style.display = aktif ? "block" : "none";
+}
+
 function isiFormPengaturanGateway() {
   const provEl = document.getElementById("gw-provider");
   if (!provEl) return;
-  provEl.value = activeWaGatewayConfig.provider || "LINKED_DEVICE";
-  document.getElementById("gw-api-url").value = activeWaGatewayConfig.api_url || "";
-  document.getElementById("gw-api-token").value = activeWaGatewayConfig.api_token || "";
-  document.getElementById("gw-delay-min").value = activeWaGatewayConfig.delay_min || 8;
-  document.getElementById("gw-delay-max").value = activeWaGatewayConfig.delay_max || 15;
+  const cfg = activeWaGatewayConfig || {};
+  provEl.value = cfg.provider || "LINKED_DEVICE";
+  document.getElementById("gw-api-url").value = cfg.api_url || "";
+  document.getElementById("gw-api-token").value = cfg.api_token || "";
+  document.getElementById("gw-delay-min").value = cfg.delay_min || 30;
+  document.getElementById("gw-delay-max").value = cfg.delay_max || 60;
+
+  const remAktif = document.getElementById("gw-reminder-aktif");
+  if (remAktif) {
+    remAktif.checked = Boolean(cfg.reminder_aktif);
+    document.getElementById("gw-reminder-hari").value = cfg.reminder_hari_sebelum ?? 3;
+    document.getElementById("gw-reminder-batas").value = cfg.reminder_batas_harian ?? 50;
+    document.getElementById("gw-reminder-mulai").value = cfg.reminder_jam_mulai ?? 9;
+    document.getElementById("gw-reminder-selesai").value = cfg.reminder_jam_selesai ?? 16;
+    toggleFormPengingat();
+  }
+
   toggleFormProviderGateway();
 }
 
@@ -537,6 +556,11 @@ async function simpanPengaturanGateway(e) {
       api_token: document.getElementById("gw-api-token").value,
       delay_min: document.getElementById("gw-delay-min").value,
       delay_max: document.getElementById("gw-delay-max").value,
+      reminder_aktif: Boolean(document.getElementById("gw-reminder-aktif")?.checked),
+      reminder_hari_sebelum: document.getElementById("gw-reminder-hari")?.value || 3,
+      reminder_batas_harian: document.getElementById("gw-reminder-batas")?.value || 50,
+      reminder_jam_mulai: document.getElementById("gw-reminder-mulai")?.value || 9,
+      reminder_jam_selesai: document.getElementById("gw-reminder-selesai")?.value || 16,
     };
     const res = await apiFetch("/api/broadcast/settings", {
       method: "POST",
@@ -544,6 +568,17 @@ async function simpanPengaturanGateway(e) {
     });
     activeWaGatewayConfig = res.settings;
     showToast(res.message);
+    muatStatusGatewayDanAntrean(false);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// Jalankan pengingat saat ini juga (tetap menghormati batas harian)
+async function jalankanPengingatSekarang() {
+  try {
+    const res = await apiFetch("/api/broadcast/reminder/jalankan", { method: "POST" });
+    showToast(res.message || `Pengingat diproses (${res.dibuat} pesan).`);
     muatStatusGatewayDanAntrean(false);
   } catch (err) {
     showToast(err.message, "error");
@@ -805,6 +840,8 @@ window.simpanPengaturanGateway = simpanPengaturanGateway;
 window.hubungkanLinkedDevice = hubungkanLinkedDevice;
 window.putuskanLinkedDevice = putuskanLinkedDevice;
 window.bersihkanLogAntrean = bersihkanLogAntrean;
+window.toggleFormPengingat = toggleFormPengingat;
+window.jalankanPengingatSekarang = jalankanPengingatSekarang;
 window.openWaTemplateModal = openWaTemplateModal;
 window.terapkanTemplateKeUniversalModal = terapkanTemplateKeUniversalModal;
 window.salinPesanUniversalModal = salinPesanUniversalModal;

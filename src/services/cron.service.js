@@ -369,6 +369,29 @@ function startCronJobs() {
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan billing & auto-isolir aktif (00:05 WIB)');
+
+  // Pengingat tagihan via WhatsApp.
+  // Berjalan tiap jam; service akan memeriksa sendiri jam kirim yang diizinkan
+  // dan batas harian, sehingga aman untuk nomor WhatsApp pribadi.
+  cron.schedule(
+    '0 * * * *',
+    async () => {
+      try {
+        const { susunAntreanPengingat } = require('./reminder.service');
+        const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
+        for (const t of tenants.rows) {
+          const res = await susunAntreanPengingat(t.id);
+          if (res.dibuat > 0 || res.alasan) {
+            logger.info({ tenant: t.id, dibuat: res.dibuat, alasan: res.alasan }, 'Pengingat WA');
+          }
+        }
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron pengingat gagal');
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info('Penjadwalan pengingat WhatsApp aktif (tiap jam, jam kirim diatur di Pengaturan)');
 }
 
 module.exports = {

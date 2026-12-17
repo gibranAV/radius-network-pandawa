@@ -125,8 +125,15 @@ router.get("/status", async (req, res) => {
 router.post("/settings", requireRole("Super Admin"), async (req, res) => {
   try {
     const { provider, api_url, api_token, delay_min, delay_max } = req.body;
-    const minD = Math.max(2, parseInt(delay_min, 10) || 8);
-    const maxD = Math.max(minD, parseInt(delay_max, 10) || 15);
+    const minD = Math.max(5, parseInt(delay_min, 10) || 30);
+    const maxD = Math.max(minD, parseInt(delay_max, 10) || 60);
+
+    // Pengaturan pengingat otomatis (opsional dalam payload yang sama)
+    const remAktif = req.body.reminder_aktif === true || req.body.reminder_aktif === "true";
+    const remHari = Math.min(30, Math.max(0, parseInt(req.body.reminder_hari_sebelum, 10) || 3));
+    const remJamMulai = Math.min(23, Math.max(0, parseInt(req.body.reminder_jam_mulai, 10) ?? 9));
+    const remJamSelesai = Math.min(24, Math.max(remJamMulai + 1, parseInt(req.body.reminder_jam_selesai, 10) || 16));
+    const remBatas = Math.min(500, Math.max(1, parseInt(req.body.reminder_batas_harian, 10) || 50));
 
     // Jika token yang dikirim masih dalam bentuk tersamarkan (mengandung *),
     // pertahankan token lama agar tidak rusak karena nilai masking.
@@ -138,7 +145,10 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
 
     await db.query(
       `UPDATE wa_settings
-       SET provider = $1, api_url = $2, api_token = $3, delay_min = $4, delay_max = $5, updated_at = NOW()
+       SET provider = $1, api_url = $2, api_token = $3, delay_min = $4, delay_max = $5,
+           reminder_aktif = $6, reminder_hari_sebelum = $7,
+           reminder_jam_mulai = $8, reminder_jam_selesai = $9,
+           reminder_batas_harian = $10, updated_at = NOW()
        WHERE id = 1`,
       [
         String(provider || "LINKED_DEVICE").toUpperCase(),
@@ -146,6 +156,11 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
         tokenFinal,
         minD,
         maxD,
+        remAktif,
+        remHari,
+        remJamMulai,
+        remJamSelesai,
+        remBatas,
       ]
     );
 
@@ -158,6 +173,53 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
       ok: true,
       message: "Pengaturan WA Gateway berhasil disimpan.",
       settings: samarkanToken(updated),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST Jalankan pengingat tagihan sekarang.
+// Tetap menghormati tombol "Aktifkan pengingat otomatis": bila pengingat
+// dimatikan, endpoint ini tidak akan mengirim apa pun. Yang dilewati hanya
+// batas jam kirim, agar admin bisa menguji di luar jam operasional.
+router.post("/reminder/jalankan", requireRole("Super Admin"), async (req, res) => {
+  try {
+    const { susunAntreanPengingat } = require("../services/reminder.service");
+    const hasil = await susunAntreanPengingat(req.user.tenant_id || 1, { abaikanJam: true });
+    res.json({
+      ok: true,
+      message: hasil.alasan || "Pengingat diproses.",
+      dibuat: hasil.dibuat,
+      dilewati: hasil.dilewati,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// GET Statistik pengingat 14 hari terakhir
+router.get("/reminder/statistik", async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const r = await db.query(
+      `SELECT created_at::date AS tanggal,
+              COUNT(*)::int AS jumlah,
+              COUNT(*) FILTER (WHERE status = 'DIKIRIM')::int AS dikirim
+         FROM wa_reminder_log
+        WHERE tenant_id = $1 AND created_at >= (CURRENT_DATE - INTERVAL '14 day')
+        GROUP BY created_at::date
+        ORDER BY tanggal DESC`,
+      [tenantId]
+    );
+    const hariIni = await db.query(
+      "SELECT COUNT(*)::int AS n FROM wa_reminder_log WHERE tenant_id = $1 AND created_at::date = CURRENT_DATE",
+      [tenantId]
+    );
+    res.json({
+      ok: true,
+      data: r.rows,
+      hariIni: hariIni.rows[0]?.n || 0,
     });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });
