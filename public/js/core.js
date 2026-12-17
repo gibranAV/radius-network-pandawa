@@ -89,6 +89,41 @@ function showToast(msg, type = "success") {
   setTimeout(() => el.remove(), 4500);
 }
 
+// ============================================================
+// INDIKATOR LOADING GLOBAL
+// Bar tipis di atas layar. Hanya muncul jika request melebihi 250ms,
+// sehingga request cepat tidak menghasilkan kedipan yang mengganggu.
+// ============================================================
+let _loadingAktif = 0;
+let _loadingTimer = null;
+let _loadingTerlihat = false;
+
+function mulaiLoadingGlobal() {
+  _loadingAktif++;
+  if (_loadingAktif === 1) {
+    clearTimeout(_loadingTimer);
+    _loadingTimer = setTimeout(() => {
+      const el = document.getElementById("global-loading");
+      if (el && _loadingAktif > 0) {
+        el.classList.add("aktif");
+        _loadingTerlihat = true;
+      }
+    }, 250);
+  }
+}
+
+function selesaiLoadingGlobal() {
+  _loadingAktif = Math.max(0, _loadingAktif - 1);
+  if (_loadingAktif === 0) {
+    clearTimeout(_loadingTimer);
+    if (_loadingTerlihat) {
+      const el = document.getElementById("global-loading");
+      if (el) el.classList.remove("aktif");
+      _loadingTerlihat = false;
+    }
+  }
+}
+
 async function apiFetch(url, options = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -96,14 +131,19 @@ async function apiFetch(url, options = {}) {
   };
   // Sesi dikirim otomatis lewat cookie httpOnly (tidak bisa dibaca JavaScript),
   // sehingga token tidak lagi disimpan di localStorage dan aman dari XSS.
-  const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    if (!options.silent401) logout();
-    throw new Error(data.error || "Sesi berakhir, silakan login ulang.");
+  mulaiLoadingGlobal();
+  try {
+    const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      if (!options.silent401) logout();
+      throw new Error(data.error || "Sesi berakhir, silakan login ulang.");
+    }
+    if (!res.ok) throw new Error(data.message || data.error || `Error HTTP ${res.status}`);
+    return data;
+  } finally {
+    selesaiLoadingGlobal();
   }
-  if (!res.ok) throw new Error(data.message || data.error || `Error HTTP ${res.status}`);
-  return data;
 }
 
 function closeInlineForm(containerId) {

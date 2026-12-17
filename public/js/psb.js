@@ -1,6 +1,16 @@
 // File: public/js/psb.js (MODUL PEMASANGAN BARU / PSB)
 
 // Default diturunkan dari identitas ISP (lihat brandInfo() di core.js)
+function escapeHtmlPsb(v) {
+  return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
 function passwordDefaultPsb() {
   const kode = (typeof brandInfo === "function" ? brandInfo().kodeIsp : "PANDAWA").toLowerCase();
   return `${kode}2026`;
@@ -488,6 +498,8 @@ function initPsbMapPicker(latInit = -6.0715, lngInit = 105.9185) {
     if (elLat) elLat.value = latFix;
     if (elLng) elLng.value = lngFix;
     if (elCoord) elCoord.value = `${latFix}, ${lngFix}`;
+    // Perbarui rekomendasi ODP terdekat setiap kali titik berubah
+    hitungOdpTerdekatPsb();
     if (shouldGeocode) {
       reverseGeocodePsb(latFix, lngFix);
     }
@@ -546,6 +558,7 @@ function getCurrentLocationPsb() {
       document.getElementById("psb-lat").value = lat.toFixed(7);
       document.getElementById("psb-lng").value = lng.toFixed(7);
       document.getElementById("psb-koordinat").value = `${lat.toFixed(7)}, ${lng.toFixed(7)}`;
+      hitungOdpTerdekatPsb();
       reverseGeocodePsb(lat.toFixed(7), lng.toFixed(7));
       showToast("Titik GPS lokasi saat ini berhasil dikunci.");
     },
@@ -589,11 +602,146 @@ function syncManualCoordPsb() {
     if (psbMapMarker) psbMapMarker.setLngLat([lng, lat]);
     if (psbMapInstance) psbMapInstance.panTo([lng, lat]);
 
+    hitungOdpTerdekatPsb();
+
     clearTimeout(psbManualCoordTimer);
     psbManualCoordTimer = setTimeout(() => {
       reverseGeocodePsb(lat.toFixed(7), lng.toFixed(7));
     }, 650);
   }
+}
+
+// ============================================================
+// REKOMENDASI ODP TERDEKAT
+// Menghitung jarak (haversine) dari koordinat calon pelanggan ke seluruh
+// ODP, lalu menampilkan 5 terdekat lengkap dengan sisa port. ODP penuh
+// ditandai agar teknisi tidak memilih titik yang sudah habis.
+// ============================================================
+function jarakMeterPsb(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatJarakPsb(m) {
+  if (!Number.isFinite(m)) return "-";
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} km`;
+  return `${Math.round(m)} m`;
+}
+
+// Ambil koordinat dari kolom latitude/longitude, atau parse dari teks
+// "lat, lng" pada kolom koordinat. Sebagian data hanya mengisi kolom teks.
+function ambilKoordinatInfraPsb(inf) {
+  let lat = parseFloat(inf?.latitude);
+  let lng = parseFloat(inf?.longitude);
+
+  if (isNaN(lat) || isNaN(lng)) {
+    const teks = String(inf?.koordinat || "").trim();
+    const m = teks.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+    if (m) {
+      lat = parseFloat(m[1]);
+      lng = parseFloat(m[2]);
+    }
+  }
+
+  if (isNaN(lat) || isNaN(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+function hitungOdpTerdekatPsb() {
+  const panel = document.getElementById("psb-odp-terdekat");
+  const list = document.getElementById("psb-odp-terdekat-list");
+  if (!panel || !list) return;
+
+  const lat = parseFloat(String(document.getElementById("psb-lat")?.value || "").replace(",", "."));
+  const lng = parseFloat(String(document.getElementById("psb-lng")?.value || "").replace(",", "."));
+
+  if (isNaN(lat) || isNaN(lng)) {
+    panel.classList.add("d-none");
+    return;
+  }
+
+  const daftar = (allInfra || [])
+    .filter((inf) => String(inf.jenis || "").toUpperCase() === "ODP")
+    .map((odp) => {
+      const koord = ambilKoordinatInfraPsb(odp);
+      if (!koord) return null;
+
+      const stats =
+        typeof window.getOdpPortStats === "function"
+          ? window.getOdpPortStats(odp)
+          : { kapasitas: Number(odp.kapasitas_port || 8), terpakai: 0, isFull: false };
+
+      const kapasitas = Math.max(1, Number(stats.kapasitas || odp.kapasitas_port || 8));
+      const terpakai = Number(stats.terpakai || odp.port_terpakai || 0);
+      const sisa = Math.max(0, kapasitas - terpakai);
+
+      return {
+        id: odp.id,
+        nama: odp.nama_perangkat || "-",
+        kapasitas,
+        terpakai,
+        sisa,
+        isFull: sisa === 0,
+        jarak: jarakMeterPsb(lat, lng, koord.lat, koord.lng),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      // ODP yang masih punya slot diprioritaskan, lalu jarak terdekat
+      if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+      return a.jarak - b.jarak;
+    })
+    .slice(0, 5);
+
+  if (daftar.length === 0) {
+    panel.classList.remove("d-none");
+    list.innerHTML = `<div class="small text-muted-custom">Belum ada ODP dengan koordinat valid. Lengkapi koordinat ODP di menu Infrastruktur.</div>`;
+    return;
+  }
+
+  const odpTerpilih = String(document.getElementById("psb-odp")?.value || "");
+
+  list.innerHTML = daftar
+    .map((o) => {
+      const badgeJarak = `<span class="badge bg-primary-soft text-primary mono-num">${formatJarakPsb(o.jarak)}</span>`;
+      const badgeSlot = o.isFull
+        ? `<span class="badge bg-rose-soft text-rose">PENUH</span>`
+        : `<span class="badge bg-emerald-soft text-emerald">Sisa ${o.sisa}/${o.kapasitas}</span>`;
+      const aktif = odpTerpilih === String(o.id);
+      const tombol = o.isFull
+        ? `<button type="button" class="btn btn-sm btn-subtle" disabled>Penuh</button>`
+        : `<button type="button" class="btn btn-sm ${aktif ? "btn-primary-solid" : "btn-subtle"}"
+             onclick="pilihOdpDariRekomendasi(${o.id})">
+             ${aktif ? '<i class="bi bi-check2-circle me-1"></i>Terpilih' : "Pilih"}
+           </button>`;
+
+      return `
+        <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3 border ${aktif ? "border-primary" : ""}">
+          <div class="overflow-hidden">
+            <div class="fw-700 text-truncate small">${escapeHtmlPsb(o.nama)}</div>
+            <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">${badgeJarak}${badgeSlot}</div>
+          </div>
+          ${tombol}
+        </div>`;
+    })
+    .join("");
+
+  panel.classList.remove("d-none");
+}
+
+function pilihOdpDariRekomendasi(odpId) {
+  const sel = document.getElementById("psb-odp");
+  if (!sel) return;
+  sel.value = String(odpId);
+  if (typeof updatePortOdpOptions === "function") updatePortOdpOptions(String(odpId), null);
+  hitungOdpTerdekatPsb();
 }
 
 function applyPrefillToPsbForm(prefill) {
@@ -896,6 +1044,19 @@ function openPsbForm(p = null) {
             </div>
           </div>
           <small class="text-muted-custom d-block text-center mt-3">Tips: Geser pin merah atau klik langsung di peta — nama jalan, kampung, desa & kecamatan akan otomatis terisi ke form di atas.</small>
+
+          <!-- Rekomendasi ODP terdekat berdasarkan koordinat pelanggan -->
+          <div id="psb-odp-terdekat" class="mt-3 pt-3 border-top d-none">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div class="small fw-800 text-uppercase text-muted-custom">
+                <i class="bi bi-geo-fill text-emerald me-1"></i>Rekomendasi ODP Terdekat
+              </div>
+              <button type="button" class="btn btn-sm btn-subtle" onclick="hitungOdpTerdekatPsb()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Hitung Ulang
+              </button>
+            </div>
+            <div id="psb-odp-terdekat-list" class="d-flex flex-column gap-2"></div>
+          </div>
         </div>
 
         <div class="d-flex flex-wrap justify-content-end gap-2 pt-2 border-top">
@@ -1193,6 +1354,8 @@ window.reverseGeocodePsb = reverseGeocodePsb;
 window.getCurrentLocationPsb = getCurrentLocationPsb;
 window.toggleEditCoordPsb = toggleEditCoordPsb;
 window.syncManualCoordPsb = syncManualCoordPsb;
+window.hitungOdpTerdekatPsb = hitungOdpTerdekatPsb;
+window.pilihOdpDariRekomendasi = pilihOdpDariRekomendasi;
 window.deletePsb = deletePsb;
 window.downloadPsbExcel = downloadPsbExcel;
 window.openUploadPsbExcelModal = openUploadPsbExcelModal;

@@ -152,6 +152,80 @@ router.get('/ppp-active', async (req, res) => {
   }
 });
 
+// GET /api/pelanggan/:id/riwayat-bayar - Status tagihan & mutasi kas pelanggan
+//
+// Catatan arsitektur: tabel billing_pelanggan menyimpan SATU baris per
+// pelanggan yang di-reset setiap siklus bulanan (lihat cron.service.js).
+// Karena itu tidak ada riwayat tagihan historis per bulan. Yang dapat
+// ditampilkan adalah status tagihan berjalan + jejak pembayaran yang
+// tercatat di keuangan_cashflow.
+router.get('/:id/riwayat-bayar', async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const pelangganId = Number(req.params.id);
+    if (!Number.isFinite(pelangganId)) {
+      return res.status(400).json({ ok: false, error: 'ID pelanggan tidak valid.' });
+    }
+
+    const cek = await db.query(
+      'SELECT id, nama_ktp, pppoe_user FROM pelanggan WHERE id = $1 AND tenant_id = $2',
+      [pelangganId, tenantId]
+    );
+    if (cek.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Pelanggan tidak ditemukan.' });
+    }
+    const plg = cek.rows[0];
+
+    // Tagihan berjalan (satu baris)
+    const tagihan = await db.query(
+      `SELECT id, periode, no_invoice, nominal, diskon, total_tagihan,
+              status_bayar, tipe_billing, tgl_fixed, tgl_anniversary,
+              terakhir_lunas, jatuh_tempo, updated_at
+         FROM billing_pelanggan
+        WHERE pelanggan_id = $1
+        LIMIT 1`,
+      [pelangganId]
+    );
+
+    // Jejak pembayaran dari mutasi kas yang menyebut pelanggan ini
+    let pembayaran = [];
+    try {
+      const pola = [plg.nama_ktp, plg.pppoe_user].filter(Boolean);
+      if (pola.length > 0) {
+        const cash = await db.query(
+          `SELECT id, tanggal, kategori, COALESCE(deskripsi, keterangan, '') AS uraian,
+                  nominal, jenis, sumber
+             FROM keuangan_cashflow
+            WHERE tenant_id = $1
+              AND UPPER(jenis) = 'MASUK'
+              AND (${pola.map((_, i) => `COALESCE(deskripsi, keterangan, '') ILIKE $${i + 2}`).join(' OR ')})
+            ORDER BY tanggal DESC, id DESC
+            LIMIT 24`,
+          [tenantId, ...pola.map((p) => `%${p}%`)]
+        );
+        pembayaran = cash.rows;
+      }
+    } catch (_) {
+      // Jika tabel kas belum ada / struktur berbeda, biarkan kosong
+      pembayaran = [];
+    }
+
+    const t = tagihan.rows[0] || null;
+    const ringkasan = {
+      status_tagihan: t ? t.status_bayar : 'Belum Ada Tagihan',
+      periode: t ? t.periode : null,
+      total_tagihan: t ? Number(t.total_tagihan || t.nominal || 0) : 0,
+      terakhir_lunas: t ? t.terakhir_lunas : null,
+      jumlah_pembayaran: pembayaran.length,
+      total_dibayar: pembayaran.reduce((s, x) => s + Number(x.nominal || 0), 0),
+    };
+
+    res.json({ ok: true, tagihan: t, pembayaran, ringkasan });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
 // POST /api/pelanggan - Tambah Pelanggan Baru
 router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
   try {

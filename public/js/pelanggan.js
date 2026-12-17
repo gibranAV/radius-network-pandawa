@@ -4,6 +4,17 @@ let selectedPlgIds = {};
 let pppActiveLiveMap = null;
 let isFetchingPppPlg = false;
 
+// Escape HTML untuk mencegah injeksi saat menampilkan data pelanggan
+function escapeHtmlPlg(v) {
+  return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
 async function loadPelanggan() {
   try {
     const res = await apiFetch('/api/pelanggan');
@@ -542,6 +553,19 @@ async function bukaDetailPelanggan360(id) {
         <i class="bi bi-receipt me-1"></i>Status Administrasi & Billing
       </div>
       ${billingInfoHtml}
+
+      <div class="mt-3 pt-2 border-top">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div class="small fw-800 text-uppercase text-muted-custom">
+            <i class="bi bi-clock-history me-1"></i>Riwayat Pembayaran
+          </div>
+          <span class="small text-muted-custom" id="riwayat-ringkasan-${id}">Memuat...</span>
+        </div>
+        <div id="riwayat-bayar-${id}" class="table-responsive">
+          <div class="small text-muted-custom py-2">Memuat riwayat tagihan...</div>
+        </div>
+      </div>
+
       <div class="d-flex flex-wrap justify-content-end gap-2 mt-3 pt-2 border-top">
         ${
           typeof navigateTo === 'function'
@@ -554,6 +578,79 @@ async function bukaDetailPelanggan360(id) {
     </div>`;
 
   universalModal.show();
+  muatRiwayatBayarPelanggan(id);
+}
+
+// Ambil & tampilkan status tagihan + jejak pembayaran di modal 360°
+async function muatRiwayatBayarPelanggan(id) {
+  const wadah = document.getElementById(`riwayat-bayar-${id}`);
+  const ringkasEl = document.getElementById(`riwayat-ringkasan-${id}`);
+  if (!wadah) return;
+
+  try {
+    const res = await apiFetch(`/api/pelanggan/${id}/riwayat-bayar`);
+    const t = res.tagihan;
+    const bayar = Array.isArray(res.pembayaran) ? res.pembayaran : [];
+    const r = res.ringkasan || {};
+
+    if (ringkasEl) {
+      const st = String(r.status_tagihan || '-').toUpperCase();
+      const warna =
+        st === 'LUNAS' ? 'text-emerald' : st === 'BELUM BAYAR' ? 'text-rose' : 'text-muted-custom';
+      ringkasEl.innerHTML =
+        `<span class="${warna} fw-700">${escapeHtmlPlg(st)}</span>` +
+        (r.total_dibayar > 0
+          ? ` &bull; <span class="text-muted-custom">${rupiah(r.total_dibayar)} tercatat</span>`
+          : '');
+    }
+
+    const blokTagihan = t
+      ? `<div class="p-2 rounded-3 border mb-2">
+           <div class="d-flex justify-content-between flex-wrap gap-2 small">
+             <span class="text-muted-custom">Periode <strong class="mono-num">${escapeHtmlPlg(t.periode || '-')}</strong></span>
+             <span class="text-muted-custom">Invoice <strong class="mono-num">${escapeHtmlPlg(t.no_invoice || '-')}</strong></span>
+           </div>
+           <div class="d-flex justify-content-between align-items-center mt-1">
+             <span class="small text-muted-custom">Total Tagihan</span>
+             <strong class="mono-num">${rupiah(t.total_tagihan || t.nominal || 0)}</strong>
+           </div>
+           ${t.terakhir_lunas ? `<div class="small text-muted-custom mt-1">Terakhir lunas: <strong class="mono-num">${escapeHtmlPlg(String(t.terakhir_lunas).slice(0, 10))}</strong></div>` : ''}
+         </div>`
+      : `<div class="small text-muted-custom mb-2">Belum ada baris tagihan aktif untuk pelanggan ini.</div>`;
+
+    let blokBayar = '';
+    if (bayar.length === 0) {
+      blokBayar = `<div class="small text-muted-custom py-1">Belum ada jejak pembayaran pada catatan kas.</div>`;
+    } else {
+      const baris = bayar
+        .map(
+          (b) => `
+          <tr>
+            <td class="mono-num small text-nowrap">${escapeHtmlPlg(String(b.tanggal || '').slice(0, 10) || '-')}</td>
+            <td class="small">${escapeHtmlPlg(b.uraian || b.kategori || '-')}</td>
+            <td class="mono-num text-end text-nowrap">${rupiah(b.nominal || 0)}</td>
+          </tr>`
+        )
+        .join('');
+      blokBayar = `
+        <table class="table table-sm table-modern align-middle mb-0">
+          <thead>
+            <tr>
+              <th class="small">Tanggal</th>
+              <th class="small">Uraian</th>
+              <th class="small text-end">Nominal</th>
+            </tr>
+          </thead>
+          <tbody>${baris}</tbody>
+        </table>`;
+    }
+
+    wadah.innerHTML = blokTagihan + blokBayar;
+  } catch (err) {
+    if (wadah) {
+      wadah.innerHTML = `<div class="small text-rose py-2">Gagal memuat riwayat: ${escapeHtmlPlg(err.message || 'kesalahan tidak diketahui')}</div>`;
+    }
+  }
 }
 
 // ================= SELEKSI & BROADCAST HANDOFF =================
@@ -650,6 +747,7 @@ window.syncPelangganDenganMikrotik = syncPelangganDenganMikrotik;
 window.handleFilterStatusPelangganChange = handleFilterStatusPelangganChange;
 window.renderTabelPelanggan = renderTabelPelanggan;
 window.bukaDetailPelanggan360 = bukaDetailPelanggan360;
+window.muatRiwayatBayarPelanggan = muatRiwayatBayarPelanggan;
 window.copyTeksPelanggan = copyTeksPelanggan;
 window.togglePilihSatuPlg = togglePilihSatuPlg;
 window.pilihSemuaPelanggan = pilihSemuaPelanggan;

@@ -365,12 +365,27 @@ function drawTopologyLayersAndMarkers(autoFit = true) {
 
     const clsType = isServer ? "noc-pin-server" : j === "ODC" ? "noc-pin-odc" : "noc-pin-odp";
     const iconCls = isServer ? "bi-hdd-rack-fill" : j === "ODC" ? "bi-diagram-3-fill" : "bi-hdd-network-fill";
+
+    // Warna pin ODP mengikuti tingkat pemakaian port agar kondisi jaringan
+    // langsung terlihat: hijau (lapang), kuning (setengah), oranye (hampir
+    // penuh), merah (penuh).
+    let clsKapasitas = "";
+    if (j === "ODP") {
+      const terpakai = Number(inf.port_terpakai || 0);
+      const kapasitas = Math.max(1, Number(inf.kapasitas_port || 8));
+      const rasio = terpakai / kapasitas;
+      if (rasio >= 1) clsKapasitas = "odp-penuh";
+      else if (rasio >= 0.75) clsKapasitas = "odp-hampir";
+      else if (rasio >= 0.4) clsKapasitas = "odp-separuh";
+      else clsKapasitas = "odp-lapang";
+    }
+
     const portInfo =
       j === "ODP"
         ? `<span class="noc-pin-badge">${Number(inf.port_terpakai || 0)}/${Number(inf.kapasitas_port || 8)}</span>`
         : "";
 
-    wrapperEl.innerHTML = `<div class="noc-map-pin ${clsType}"><i class="bi ${iconCls}"></i>${portInfo}</div>`;
+    wrapperEl.innerHTML = `<div class="noc-map-pin ${clsType} ${clsKapasitas}"><i class="bi ${iconCls}"></i>${portInfo}</div>`;
 
     const popupHtml = `
       <div class="noc-popup-box">

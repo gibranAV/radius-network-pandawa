@@ -3506,6 +3506,42 @@ span.flatpickr-weekday:last-child {
   background: #16a34a;
 }
 
+/* ============================================================
+   WARNA PIN ODP BERDASARKAN TINGKAT PEMAKAIAN PORT
+   Hijau  : < 40% terpakai (lapang)
+   Kuning : 40-74% terpakai (separuh)
+   Oranye : 75-99% terpakai (hampir penuh)
+   Merah  : 100% terpakai (penuh)
+   ============================================================ */
+.noc-map-pin.noc-pin-odp.odp-lapang {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+.noc-map-pin.noc-pin-odp.odp-separuh {
+  background: #ca8a04;
+  box-shadow: 0 0 0 3px rgba(202, 138, 4, 0.2);
+}
+.noc-map-pin.noc-pin-odp.odp-hampir {
+  background: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.22);
+}
+.noc-map-pin.noc-pin-odp.odp-penuh {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25);
+  animation: odpPulsePenuh 2s ease-in-out infinite;
+}
+
+@keyframes odpPulsePenuh {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25); }
+  50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noc-map-pin.noc-pin-odp.odp-penuh {
+    animation: none;
+  }
+}
+
 .noc-pin-client {
   width: 24px;
   height: 24px;
@@ -3650,4 +3686,48 @@ html[data-theme="dark"] .modal-content .bg-body-secondary {
   background-color: var(--bg-subtle) !important;
   border-color: var(--border-color) !important;
   color: var(--text-main) !important;
+}
+/* ============================================================
+   INDIKATOR LOADING GLOBAL
+   ============================================================ */
+.global-loading-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 20000;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  overflow: hidden;
+}
+
+.global-loading-bar.aktif {
+  opacity: 1;
+}
+
+.global-loading-inner {
+  height: 100%;
+  width: 35%;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(90deg, transparent, #0284c7, #38bdf8, #0284c7, transparent);
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.6);
+  animation: globalLoadingSlide 1.1s ease-in-out infinite;
+}
+
+[data-theme="dark"] .global-loading-inner {
+  background: linear-gradient(90deg, transparent, #38bdf8, #7dd3fc, #38bdf8, transparent);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+@keyframes globalLoadingSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(390%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-loading-inner {
+    animation-duration: 2.5s;
+  }
 }
