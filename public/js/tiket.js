@@ -269,6 +269,63 @@ function fmtMenitTiket(menit) {
   return `${hari}h ${jam % 24}j`;
 }
 
+function slaTanggalLokal(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function setSlaPreset(range) {
+  const elDari = document.getElementById("sla-dari");
+  const elSampai = document.getElementById("sla-sampai");
+  if (!elDari || !elSampai) return;
+
+  const sekarang = new Date();
+  const hariIni = new Date(sekarang.getFullYear(), sekarang.getMonth(), sekarang.getDate());
+
+  if (range === "today") {
+    elDari.value = slaTanggalLokal(hariIni);
+    elSampai.value = slaTanggalLokal(hariIni);
+  } else if (range === "7d" || range === "30d") {
+    const awal = new Date(hariIni);
+    awal.setDate(awal.getDate() - (range === "7d" ? 6 : 29));
+    elDari.value = slaTanggalLokal(awal);
+    elSampai.value = slaTanggalLokal(hariIni);
+  } else {
+    range = "all";
+    elDari.value = "";
+    elSampai.value = "";
+  }
+
+  document
+    .querySelectorAll(".sla-preset-btn")
+    .forEach((b) => b.classList.toggle("active", b.dataset.range === range));
+
+  muatSlaTiket();
+}
+
+function setSlaCustomRange() {
+  document.querySelectorAll(".sla-preset-btn").forEach((b) => b.classList.remove("active"));
+  muatSlaTiket();
+}
+
+function slaInisial(nama) {
+  const bersih = String(nama || "").replace(/[()]/g, "").trim();
+  if (!bersih || bersih.toLowerCase().startsWith("belum")) return "?";
+  return bersih
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((k) => k[0])
+    .join("")
+    .toUpperCase();
+}
+
+function slaPrioKelas(prioritas) {
+  const v = String(prioritas || "").toLowerCase();
+  if (v.includes("urgent") || v.includes("darurat")) return "urgent";
+  if (v.includes("tinggi")) return "tinggi";
+  if (v.includes("rendah")) return "rendah";
+  return "normal";
+}
+
 async function muatSlaTiket() {
   const cards = document.getElementById("sla-cards");
   if (!cards) return;
@@ -279,6 +336,8 @@ async function muatSlaTiket() {
   if (dari) qs.set("dari", dari);
   if (sampai) qs.set("sampai", sampai);
 
+  cards.innerHTML = `<div class="col-12"><div class="sla-loading"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Memuat data SLA...</div></div>`;
+
   try {
     const res = await apiFetch(`/api/tiket/gangguan/sla${qs.toString() ? "?" + qs.toString() : ""}`);
     const r = res.ringkasan || {};
@@ -286,31 +345,62 @@ async function muatSlaTiket() {
     const elJumlah = document.getElementById("sla-jumlah");
     if (elJumlah) elJumlah.textContent = `${r.total || 0} tiket`;
 
+    const total = Number(r.total || 0);
+    const selesai = Number(r.selesai || 0);
+    const tepat = Number(r.tepat_waktu || 0);
+    const telat = Number(r.terlambat || 0);
+    const persen = Number(r.persen_tepat_waktu || 0);
+    const open = Number(r.open || 0);
+    const diproses = Number(r.diproses || 0);
+    const berjalan = open + diproses;
+    const persenTelat = selesai > 0 ? Math.round((telat / selesai) * 100) : 0;
+    const rasioRata = Number(r.maks_menit) > 0
+      ? Math.min(100, Math.round((Number(r.rata_menit || 0) / Number(r.maks_menit)) * 100))
+      : 0;
+
     cards.innerHTML = `
-      <div class="col-6 col-md-3">
-        <div class="p-2 rounded-3 border text-center">
-          <div class="small text-muted-custom">Tepat Waktu</div>
-          <div class="fw-800 mono-num fs-5 text-emerald">${r.tepat_waktu || 0}</div>
-          <div class="small text-muted-custom">${r.persen_tepat_waktu || 0}% dari selesai</div>
+      <div class="col-6 col-xl-3">
+        <div class="sla-stat">
+          <div class="sla-stat-top">
+            <span class="sla-stat-icon bg-emerald-soft text-emerald"><i class="bi bi-check2-circle"></i></span>
+            <span class="sla-stat-label">Tepat Waktu</span>
+          </div>
+          <div class="sla-stat-value mono-num text-emerald">${tepat}</div>
+          <div class="sla-stat-meter"><span class="sla-meter-fill emerald" style="width:${Math.min(100, persen)}%"></span></div>
+          <div class="sla-stat-sub">${persen}% dari ${selesai} tiket selesai</div>
         </div>
       </div>
-      <div class="col-6 col-md-3">
-        <div class="p-2 rounded-3 border text-center">
-          <div class="small text-muted-custom">Terlambat</div>
-          <div class="fw-800 mono-num fs-5 ${(r.terlambat || 0) > 0 ? "text-rose" : "text-muted-custom"}">${r.terlambat || 0}</div>
+      <div class="col-6 col-xl-3">
+        <div class="sla-stat">
+          <div class="sla-stat-top">
+            <span class="sla-stat-icon bg-rose-soft text-rose"><i class="bi bi-exclamation-octagon"></i></span>
+            <span class="sla-stat-label">Terlambat</span>
+          </div>
+          <div class="sla-stat-value mono-num ${telat > 0 ? "text-rose" : "text-muted-custom"}">${telat}</div>
+          <div class="sla-stat-meter"><span class="sla-meter-fill rose" style="width:${persenTelat}%"></span></div>
+          <div class="sla-stat-sub">${persenTelat}% dari tiket selesai</div>
         </div>
       </div>
-      <div class="col-6 col-md-3">
-        <div class="p-2 rounded-3 border text-center">
-          <div class="small text-muted-custom">Rata-rata Selesai</div>
-          <div class="fw-800 mono-num fs-5 text-primary">${fmtMenitTiket(r.rata_menit)}</div>
+      <div class="col-6 col-xl-3">
+        <div class="sla-stat">
+          <div class="sla-stat-top">
+            <span class="sla-stat-icon bg-primary-soft text-primary"><i class="bi bi-speedometer2"></i></span>
+            <span class="sla-stat-label">Rata-rata Selesai</span>
+          </div>
+          <div class="sla-stat-value mono-num text-primary">${fmtMenitTiket(r.rata_menit)}</div>
+          <div class="sla-stat-meter"><span class="sla-meter-fill primary" style="width:${rasioRata}%"></span></div>
+          <div class="sla-stat-sub">terlama ${fmtMenitTiket(r.maks_menit)}</div>
         </div>
       </div>
-      <div class="col-6 col-md-3">
-        <div class="p-2 rounded-3 border text-center">
-          <div class="small text-muted-custom">Masih Berjalan</div>
-          <div class="fw-800 mono-num fs-5 text-amber">${(r.open || 0) + (r.diproses || 0)}</div>
-          <div class="small text-muted-custom">${r.open || 0} open • ${r.diproses || 0} diproses</div>
+      <div class="col-6 col-xl-3">
+        <div class="sla-stat">
+          <div class="sla-stat-top">
+            <span class="sla-stat-icon bg-amber-soft text-amber"><i class="bi bi-hourglass-split"></i></span>
+            <span class="sla-stat-label">Masih Berjalan</span>
+          </div>
+          <div class="sla-stat-value mono-num text-amber">${berjalan}</div>
+          <div class="sla-stat-meter"><span class="sla-meter-fill amber" style="width:${total > 0 ? Math.min(100, Math.round((berjalan / total) * 100)) : 0}%"></span></div>
+          <div class="sla-stat-sub">${open} open • ${diproses} diproses</div>
         </div>
       </div>`;
 
@@ -319,18 +409,33 @@ async function muatSlaTiket() {
       const list = res.per_teknisi || [];
       tbT.innerHTML =
         list
-          .map(
-            (x) => `<tr>
-              <td class="small">${escapeHtmlTiket(x.teknisi || "-")}</td>
-              <td class="small mono-num text-center">${x.total || 0}</td>
-              <td class="small mono-num text-center text-emerald">${x.selesai || 0}</td>
-              <td class="small mono-num text-center">${x.diproses || 0}</td>
-              <td class="small mono-num text-center ${(x.terlambat || 0) > 0 ? "text-rose" : ""}">${x.terlambat || 0}</td>
-              <td class="small mono-num text-end">${fmtMenitTiket(x.rata_menit)}</td>
-            </tr>`
-          )
+          .map((x) => {
+            const tot = Number(x.total || 0);
+            const sel = Number(x.selesai || 0);
+            const pct = tot > 0 ? Math.round((sel / tot) * 100) : 0;
+            const belum = String(x.teknisi || "").toLowerCase().includes("belum");
+            return `<tr>
+              <td data-label="Teknisi" class="mob-card-head">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="sla-avatar">${escapeHtmlTiket(slaInisial(x.teknisi))}</span>
+                  <span class="fw-700 ${belum ? "text-muted-custom fst-italic" : ""}">${escapeHtmlTiket(x.teknisi || "-")}</span>
+                </div>
+              </td>
+              <td data-label="Penyelesaian">
+                <div class="d-flex align-items-center gap-2">
+                  <div class="sla-mini-bar"><span class="sla-meter-fill emerald" style="width:${pct}%"></span></div>
+                  <span class="mono-num small text-muted-custom">${sel}/${tot}</span>
+                </div>
+              </td>
+              <td data-label="Diproses" class="text-center mono-num">${Number(x.diproses || 0)}</td>
+              <td data-label="Terlambat" class="text-center">
+                <span class="badge ${Number(x.terlambat || 0) > 0 ? "bg-rose-soft text-rose" : "bg-subtle text-muted-custom"} mono-num">${Number(x.terlambat || 0)}</span>
+              </td>
+              <td data-label="Rata-rata" class="text-end mono-num">${fmtMenitTiket(x.rata_menit)}</td>
+            </tr>`;
+          })
           .join("") ||
-        `<tr class="empty-row"><td colspan="6" class="text-center text-muted-custom py-3">Belum ada data tiket.</td></tr>`;
+        `<tr class="empty-row"><td colspan="5" class="text-center text-muted-custom py-4">Belum ada data tiket pada rentang ini.</td></tr>`;
     }
 
     const tbP = document.getElementById("sla-tbody-prioritas");
@@ -338,26 +443,38 @@ async function muatSlaTiket() {
       const list = res.per_prioritas || [];
       tbP.innerHTML =
         list
-          .map(
-            (x) => `<tr>
-              <td class="small">${escapeHtmlTiket(x.prioritas || "-")}</td>
-              <td class="small mono-num text-center">${x.total || 0}</td>
-              <td class="small mono-num text-center text-emerald">${x.tepat_waktu || 0}</td>
-              <td class="small mono-num text-center ${(x.terlambat || 0) > 0 ? "text-rose" : ""}">${x.terlambat || 0}</td>
-              <td class="small mono-num text-end">${fmtMenitTiket(x.rata_menit)}</td>
-            </tr>`
-          )
+          .map((x) => {
+            const telat = Number(x.terlambat || 0);
+            return `<tr>
+              <td data-label="Prioritas" class="mob-card-head">
+                <span class="sla-prio ${slaPrioKelas(x.prioritas)}"><i class="bi bi-flag-fill"></i>${escapeHtmlTiket(x.prioritas || "-")}</span>
+              </td>
+              <td data-label="Total" class="text-center mono-num">${Number(x.total || 0)}</td>
+              <td data-label="Tepat" class="text-center">
+                <span class="badge bg-emerald-soft text-emerald mono-num">${Number(x.tepat_waktu || 0)}</span>
+              </td>
+              <td data-label="Telat" class="text-center">
+                <span class="badge ${telat > 0 ? "bg-rose-soft text-rose" : "bg-subtle text-muted-custom"} mono-num">${telat}</span>
+              </td>
+              <td data-label="Rata-rata" class="text-end mono-num">${fmtMenitTiket(x.rata_menit)}</td>
+            </tr>`;
+          })
           .join("") ||
-        `<tr class="empty-row"><td colspan="5" class="text-center text-muted-custom py-3">Belum ada data tiket.</td></tr>`;
+        `<tr class="empty-row"><td colspan="5" class="text-center text-muted-custom py-4">Belum ada data tiket pada rentang ini.</td></tr>`;
     }
   } catch (err) {
-    if (cards) {
-      cards.innerHTML = `<div class="col-12"><div class="small text-rose">Gagal memuat SLA: ${escapeHtmlTiket(err.message)}</div></div>`;
-    }
+    cards.innerHTML = `<div class="col-12">
+      <div class="sla-error">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        Gagal memuat SLA: ${escapeHtmlTiket(err.message)}
+      </div>
+    </div>`;
   }
 }
 
 window.muatSlaTiket = muatSlaTiket;
+window.setSlaPreset = setSlaPreset;
+window.setSlaCustomRange = setSlaCustomRange;
 window.switchTiketTab = switchTiketTab;
 
 function handleTiketPrimaryAction() {

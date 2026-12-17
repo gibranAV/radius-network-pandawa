@@ -223,72 +223,109 @@
 
     <!-- ================= PANEL 3: KINERJA & SLA ================= -->
     <div id="panel-tiket-sla" class="surface-card d-none">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h6 class="fw-800 mb-0 d-inline">Kinerja & SLA Tiket Gangguan</h6>
-                <span class="badge bg-indigo-soft text-indigo ms-2 mono-num" id="sla-jumlah">0 tiket</span>
+        <!-- Header & filter rentang -->
+        <div class="sla-head">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <div class="section-icon bg-primary-soft text-primary flex-shrink-0">
+                    <i class="bi bi-stopwatch"></i>
+                </div>
+                <div class="min-w-0">
+                    <h6 class="fw-800 mb-0 d-flex flex-wrap align-items-center gap-2">
+                        Kinerja &amp; SLA Tiket Gangguan
+                        <span class="badge bg-subtle text-muted-custom rounded-pill mono-num fw-600"
+                            id="sla-jumlah">0 tiket</span>
+                    </h6>
+                    <small class="text-muted-custom d-block">
+                        Target SLA dihitung otomatis sejak tiket dibuat hingga selesai.
+                    </small>
+                </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <input type="date" id="sla-dari" class="form-control form-control-sm mono-num" style="width: 150px;"
-                    onchange="muatSlaTiket()">
-                <span class="text-muted-custom small">s/d</span>
-                <input type="date" id="sla-sampai" class="form-control form-control-sm mono-num" style="width: 150px;"
-                    onchange="muatSlaTiket()">
-                <button type="button" class="btn btn-sm btn-subtle" onclick="muatSlaTiket(true)">
-                    <i class="bi bi-arrow-clockwise me-1"></i>Muat Ulang
-                </button>
+
+            <div class="sla-filter">
+                <div class="sla-preset" role="group" aria-label="Rentang waktu cepat">
+                    <button type="button" class="sla-preset-btn" data-range="today"
+                        onclick="setSlaPreset('today')">Hari ini</button>
+                    <button type="button" class="sla-preset-btn" data-range="7d"
+                        onclick="setSlaPreset('7d')">7 hari</button>
+                    <button type="button" class="sla-preset-btn" data-range="30d"
+                        onclick="setSlaPreset('30d')">30 hari</button>
+                    <button type="button" class="sla-preset-btn active" data-range="all"
+                        onclick="setSlaPreset('all')">Semua</button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <input type="date" id="sla-dari" class="form-control form-control-sm mono-num sla-date"
+                        onchange="setSlaCustomRange()" aria-label="Dari tanggal" />
+                    <span class="text-muted-custom small">s/d</span>
+                    <input type="date" id="sla-sampai" class="form-control form-control-sm mono-num sla-date"
+                        onchange="setSlaCustomRange()" aria-label="Sampai tanggal" />
+                    <button type="button" class="btn btn-sm btn-subtle px-2" onclick="muatSlaTiket()"
+                        title="Muat ulang data SLA">
+                        <i class="bi bi-arrow-clockwise"></i>
+                    </button>
+                </div>
             </div>
         </div>
 
-        <div class="row g-2 mb-3" id="sla-cards"></div>
+        <!-- Kartu ringkasan -->
+        <div class="row g-2 g-md-3 mb-3" id="sla-cards"></div>
+
+        <!-- Keterangan status -->
+        <div class="sla-legend mb-3">
+            <span><span class="sla-dot emerald"></span>Tepat Waktu — selesai dalam target</span>
+            <span><span class="sla-dot rose"></span>Terlambat — melewati target respon/selesai</span>
+            <span><span class="sla-dot amber"></span>Berjalan — tiket masih Open/Diproses</span>
+        </div>
 
         <div class="row g-3">
             <div class="col-lg-7">
-                <div class="small fw-800 text-uppercase text-muted-custom mb-2">
-                    <i class="bi bi-person-badge me-1"></i>Kinerja per Teknisi
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-sm table-modern align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th class="small">Teknisi</th>
-                                <th class="small text-center">Total</th>
-                                <th class="small text-center">Selesai</th>
-                                <th class="small text-center">Diproses</th>
-                                <th class="small text-center">Terlambat</th>
-                                <th class="small text-end">Rata-rata</th>
-                            </tr>
-                        </thead>
-                        <tbody id="sla-tbody-teknisi">
-                            <tr class="empty-row">
-                                <td colspan="6" class="text-center text-muted-custom py-3">Memuat...</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="sla-table-card h-100">
+                    <div class="sla-table-title">
+                        <i class="bi bi-person-badge"></i>Kinerja per Teknisi
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-modern align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Teknisi</th>
+                                    <th>Penyelesaian</th>
+                                    <th class="text-center">Diproses</th>
+                                    <th class="text-center">Terlambat</th>
+                                    <th class="text-end">Rata-rata</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sla-tbody-teknisi">
+                                <tr class="empty-row">
+                                    <td colspan="5" class="text-center text-muted-custom py-4">Memuat data...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
             <div class="col-lg-5">
-                <div class="small fw-800 text-uppercase text-muted-custom mb-2">
-                    <i class="bi bi-flag me-1"></i>Rekap per Prioritas
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-sm table-modern align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th class="small">Prioritas</th>
-                                <th class="small text-center">Total</th>
-                                <th class="small text-center">Tepat</th>
-                                <th class="small text-center">Telat</th>
-                                <th class="small text-end">Rata-rata</th>
-                            </tr>
-                        </thead>
-                        <tbody id="sla-tbody-prioritas">
-                            <tr class="empty-row">
-                                <td colspan="5" class="text-center text-muted-custom py-3">Memuat...</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="sla-table-card h-100">
+                    <div class="sla-table-title">
+                        <i class="bi bi-flag"></i>Rekap per Prioritas
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-modern align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Prioritas</th>
+                                    <th class="text-center">Total</th>
+                                    <th class="text-center">Tepat</th>
+                                    <th class="text-center">Telat</th>
+                                    <th class="text-end">Rata-rata</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sla-tbody-prioritas">
+                                <tr class="empty-row">
+                                    <td colspan="5" class="text-center text-muted-custom py-4">Memuat data...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

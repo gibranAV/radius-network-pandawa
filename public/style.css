@@ -2754,9 +2754,9 @@ select option {
 
   [data-theme="dark"] .table-modern tbody tr,
   [data-theme="dark"] .infra-modern-table tbody tr {
-    background: rgba(30, 41, 59, 0.55);
-    border-color: rgba(148, 163, 184, 0.16) !important;
-    box-shadow: 0 3px 10px -3px rgba(0, 0, 0, 0.3);
+    background: var(--bg-surface);
+    border-color: var(--border-color) !important;
+    box-shadow: none;
   }
 
   /* Hemat Repaint Saat Scrolling Mobile: Matikan Efek Blur Mahal */
@@ -3686,6 +3686,317 @@ html[data-theme="dark"] .modal-content .bg-body-secondary {
   background-color: var(--bg-subtle) !important;
   border-color: var(--border-color) !important;
   color: var(--text-main) !important;
+}
+
+/* =========================================================
+   TIKET: KINERJA & SLA
+   Kartu ringkasan, filter rentang, dan tabel rekap SLA.
+   ========================================================= */
+.sla-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.sla-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sla-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+}
+
+.sla-preset-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.38rem 0.7rem;
+  border-radius: 7px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.sla-preset-btn:hover {
+  color: var(--text-main);
+}
+
+.sla-preset-btn.active {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(33, 31, 28, 0.08);
+}
+
+[data-theme="dark"] .sla-preset-btn.active {
+  background: var(--bg-input);
+  box-shadow: none;
+}
+
+.sla-date {
+  width: 140px;
+}
+
+/* ---- Kartu ringkasan ---- */
+.sla-stat {
+  height: 100%;
+  padding: 0.9rem 1rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.sla-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+}
+
+.sla-stat-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.sla-stat-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sla-stat-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sla-stat-meter {
+  height: 4px;
+  margin: 0.55rem 0 0.4rem;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.sla-stat-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.sla-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--text-muted);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sla-meter-fill.emerald {
+  background: #5f7d5a;
+}
+.sla-meter-fill.rose {
+  background: #a0564e;
+}
+.sla-meter-fill.amber {
+  background: #a1732e;
+}
+.sla-meter-fill.primary {
+  background: var(--primary);
+}
+
+[data-theme="dark"] .sla-meter-fill.emerald {
+  background: #9db896;
+}
+[data-theme="dark"] .sla-meter-fill.rose {
+  background: #d38e86;
+}
+[data-theme="dark"] .sla-meter-fill.amber {
+  background: #d0a860;
+}
+
+/* ---- Legenda status ---- */
+.sla-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.15rem;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.sla-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.sla-dot.emerald {
+  background: #5f7d5a;
+}
+.sla-dot.rose {
+  background: #a0564e;
+}
+.sla-dot.amber {
+  background: #a1732e;
+}
+
+[data-theme="dark"] .sla-dot.emerald {
+  background: #9db896;
+}
+[data-theme="dark"] .sla-dot.rose {
+  background: #d38e86;
+}
+[data-theme="dark"] .sla-dot.amber {
+  background: #d0a860;
+}
+
+/* ---- Tabel rekap ---- */
+.sla-table-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.sla-table-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.72rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sla-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sla-mini-bar {
+  width: 64px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sla-prio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sla-prio.urgent {
+  background: rgba(163, 82, 72, 0.13);
+  color: #a0564e;
+}
+.sla-prio.tinggi {
+  background: rgba(173, 122, 48, 0.14);
+  color: #a1732e;
+}
+.sla-prio.normal {
+  background: var(--accent-soft);
+  color: var(--primary);
+}
+.sla-prio.rendah {
+  background: rgba(96, 88, 78, 0.11);
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .sla-prio.urgent {
+  color: #d38e86;
+}
+[data-theme="dark"] .sla-prio.tinggi {
+  color: #d0a860;
+}
+[data-theme="dark"] .sla-prio.rendah {
+  color: #b3aca2;
+}
+
+/* ---- Status memuat & galat ---- */
+.sla-loading,
+.sla-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-input);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.sla-error {
+  background: rgba(163, 82, 72, 0.08);
+  border-color: rgba(163, 82, 72, 0.24);
+  color: #a0564e;
+}
+
+[data-theme="dark"] .sla-error {
+  color: #d38e86;
+}
+
+@media (max-width: 575.98px) {
+  .sla-filter,
+  .sla-filter > div {
+    width: 100%;
+  }
+  .sla-preset {
+    width: 100%;
+  }
+  .sla-preset-btn {
+    flex: 1 1 0;
+  }
+  .sla-date {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
 }
 /* ============================================================
    INDIKATOR LOADING GLOBAL
