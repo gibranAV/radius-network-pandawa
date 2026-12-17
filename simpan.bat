@@ -20,19 +20,19 @@ if not errorlevel 1 (
 
 echo File yang akan disimpan:
 echo --------------------------------------------
-git diff --cached --name-status
+git --no-pager diff --cached --name-status
 echo --------------------------------------------
 echo.
 
 set "PESAN=%~1"
 if "%PESAN%"=="" set "PESAN=Update %DATE% %TIME%"
 
-git commit -m "%PESAN%"
+git --no-pager commit -m "%PESAN%"
 if errorlevel 1 goto gagal
 
 echo.
 echo Mengirim ke GitHub...
-git push
+git --no-pager push
 if errorlevel 1 goto gagal
 
 echo.
