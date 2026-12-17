@@ -147,19 +147,139 @@ router.delete('/:id', async (req, res) => {
 });
 
 // GET /api/users/audit-logs - Riwayat aktivitas Admin & Teknisi
+// Mendukung filter: q (pencarian), modul, username, aksi, dari, sampai
 router.get('/audit-logs', async (req, res) => {
   try {
     const tenantId = req.user.tenant_id;
-    const limit = Math.min(Number(req.query.limit) || 200, 500);
+    const limit = Math.min(Number(req.query.limit) || 200, 1000);
+
+    const kondisi = ['tenant_id = $1'];
+    const nilai = [tenantId];
+    const tambah = (sql, val) => {
+      nilai.push(val);
+      kondisi.push(sql.replace('?', `$${nilai.length}`));
+    };
+
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      nilai.push(`%${q}%`);
+      const i = nilai.length;
+      kondisi.push(
+        `(username ILIKE $${i} OR nama_lengkap ILIKE $${i} OR modul ILIKE $${i} OR aksi ILIKE $${i} OR detail ILIKE $${i} OR ip_address ILIKE $${i})`
+      );
+    }
+    if (req.query.modul) tambah('modul = ?', String(req.query.modul));
+    if (req.query.username) tambah('username = ?', String(req.query.username));
+    if (req.query.aksi) tambah('aksi = ?', String(req.query.aksi));
+    if (req.query.dari) tambah('created_at >= ?::date', String(req.query.dari));
+    if (req.query.sampai) tambah('created_at < (?::date + INTERVAL \'1 day\')', String(req.query.sampai));
+
     const result = await db.query(
       `SELECT id, user_id, username, nama_lengkap, role, modul, aksi, detail, method, endpoint, ip_address, created_at
        FROM audit_logs
-       WHERE tenant_id = $1
+       WHERE ${kondisi.join(' AND ')}
        ORDER BY id DESC
-       LIMIT $2`,
-      [tenantId, limit]
+       LIMIT $${nilai.length + 1}`,
+      [...nilai, limit]
     );
+
     res.json({ ok: true, data: result.rows });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/users/audit-logs/filters - Daftar nilai unik untuk dropdown filter
+router.get('/audit-logs/filters', async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const [modul, user, aksi] = await Promise.all([
+      db.query('SELECT DISTINCT modul FROM audit_logs WHERE tenant_id = $1 AND modul <> \'\' ORDER BY modul', [tenantId]),
+      db.query('SELECT DISTINCT username, nama_lengkap FROM audit_logs WHERE tenant_id = $1 AND username <> \'\' ORDER BY username', [tenantId]),
+      db.query('SELECT DISTINCT aksi FROM audit_logs WHERE tenant_id = $1 AND aksi <> \'\' ORDER BY aksi', [tenantId]),
+    ]);
+    res.json({
+      ok: true,
+      modul: modul.rows.map((r) => r.modul),
+      pengguna: user.rows,
+      aksi: aksi.rows.map((r) => r.aksi),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/users/audit-logs/export - Ekspor CSV (maks 5000 baris) dengan filter sama
+router.get('/audit-logs/export', async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const kondisi = ['tenant_id = $1'];
+    const nilai = [tenantId];
+
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      nilai.push(`%${q}%`);
+      const i = nilai.length;
+      kondisi.push(
+        `(username ILIKE $${i} OR nama_lengkap ILIKE $${i} OR modul ILIKE $${i} OR aksi ILIKE $${i} OR detail ILIKE $${i})`
+      );
+    }
+    if (req.query.modul) {
+      nilai.push(String(req.query.modul));
+      kondisi.push(`modul = $${nilai.length}`);
+    }
+    if (req.query.username) {
+      nilai.push(String(req.query.username));
+      kondisi.push(`username = $${nilai.length}`);
+    }
+    if (req.query.dari) {
+      nilai.push(String(req.query.dari));
+      kondisi.push(`created_at >= $${nilai.length}::date`);
+    }
+    if (req.query.sampai) {
+      nilai.push(String(req.query.sampai));
+      kondisi.push(`created_at < ($${nilai.length}::date + INTERVAL '1 day')`);
+    }
+
+    const result = await db.query(
+      `SELECT created_at, username, nama_lengkap, role, modul, aksi, detail, method, endpoint, ip_address
+       FROM audit_logs
+       WHERE ${kondisi.join(' AND ')}
+       ORDER BY id DESC
+       LIMIT 5000`,
+      nilai
+    );
+
+    const escapeCsv = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = ['Waktu', 'Username', 'Nama', 'Role', 'Modul', 'Aksi', 'Detail', 'Method', 'Endpoint', 'IP'];
+    const baris = result.rows.map((r) =>
+      [
+        r.created_at ? new Date(r.created_at).toISOString() : '',
+        r.username,
+        r.nama_lengkap,
+        r.role,
+        r.modul,
+        r.aksi,
+        r.detail,
+        r.method,
+        r.endpoint,
+        r.ip_address,
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+
+    // BOM agar Excel membaca UTF-8 dengan benar. Dikirim sebagai Buffer supaya
+// byte BOM tidak hilang saat Express mengubah encoding string.
+    const csv = '\uFEFF' + [header.join(','), ...baris].join('\r\n');
+    const namaFile = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${namaFile}"`);
+    res.send(Buffer.from(csv, 'utf8'));
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

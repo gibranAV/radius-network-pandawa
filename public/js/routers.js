@@ -200,6 +200,112 @@ function openRouterForm(r = null) {
   };
 }
 
+// ============================================================
+// PERIKSA SELISIH DATA PPPoE (aplikasi vs router)
+// Operasi read-only: tidak mengubah apa pun di router.
+// ============================================================
+function escSelisih(v) {
+  return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
+async function periksaSelisihRouter() {
+  const wadah = document.getElementById("selisih-router-container");
+  if (!wadah) return;
+
+  wadah.classList.remove("d-none");
+  wadah.innerHTML = `
+    <div class="surface-card">
+      <div class="d-flex align-items-center gap-2">
+        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+        <span class="small text-muted-custom">Membaca daftar PPP secret dari router... (mode baca saja)</span>
+      </div>
+    </div>`;
+
+  try {
+    const res = await apiFetch("/api/mikrotik/selisih");
+    const r = res.ringkasan || {};
+    const belum = Array.isArray(res.belum_di_router) ? res.belum_di_router : [];
+    const hanyaRouter = Array.isArray(res.hanya_di_router) ? res.hanya_di_router : [];
+
+    const kartu = (label, nilai, kelas) => `
+      <div class="col-6 col-md-3">
+        <div class="p-2 rounded-3 border text-center">
+          <div class="small text-muted-custom">${label}</div>
+          <div class="fw-800 mono-num fs-5 ${kelas || ""}">${nilai}</div>
+        </div>
+      </div>`;
+
+    const tabelBelum = belum.length
+      ? `<table class="table table-sm table-modern align-middle mb-0 mt-2">
+           <thead><tr><th class="small">Nama Pelanggan</th><th class="small">PPPoE</th><th class="small">Status</th></tr></thead>
+           <tbody>${belum.map((x) => `<tr>
+             <td class="small">${escSelisih(x.nama)}</td>
+             <td class="small mono-num">${escSelisih(x.pppoe_user)}</td>
+             <td class="small">${escSelisih(x.status)}</td>
+           </tr>`).join("")}</tbody>
+         </table>`
+      : `<div class="small text-emerald mt-2"><i class="bi bi-check2-circle me-1"></i>Semua pelanggan aplikasi sudah punya secret di router.</div>`;
+
+    const tabelHanyaRouter = hanyaRouter.length
+      ? `<table class="table table-sm table-modern align-middle mb-0 mt-2">
+           <thead><tr><th class="small">Secret di Router</th><th class="small">Profile</th><th class="small">Status</th><th class="small">Komentar</th></tr></thead>
+           <tbody>${hanyaRouter.map((x) => `<tr>
+             <td class="small mono-num">${escSelisih(x.name)}</td>
+             <td class="small">${escSelisih(x.profile)}</td>
+             <td class="small">${x.disabled ? '<span class="badge bg-secondary-subtle text-secondary">Nonaktif</span>' : '<span class="badge bg-emerald-soft text-emerald">Aktif</span>'}</td>
+             <td class="small text-muted-custom">${escSelisih(x.comment || "-")}</td>
+           </tr>`).join("")}</tbody>
+         </table>`
+      : `<div class="small text-emerald mt-2"><i class="bi bi-check2-circle me-1"></i>Tidak ada secret asing di router.</div>`;
+
+    wadah.innerHTML = `
+      <div class="surface-card">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-2 mb-3 border-bottom">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge ${r.cocok ? "bg-emerald-soft text-emerald" : "bg-amber-soft text-amber"} rounded-2 px-2 py-1">
+              <i class="bi ${r.cocok ? "bi-check2-circle" : "bi-exclamation-triangle"}"></i>
+            </span>
+            <h6 class="mb-0 fw-800">Perbandingan Data PPPoE — Aplikasi vs Router</h6>
+          </div>
+          <button type="button" class="btn btn-sm btn-subtle" onclick="document.getElementById('selisih-router-container').classList.add('d-none')">
+            <i class="bi bi-x-lg me-1"></i>Tutup
+          </button>
+        </div>
+        <div class="row g-2 mb-3">
+          ${kartu("Secret di Router", r.total_router ?? 0)}
+          ${kartu("Pelanggan Aplikasi", r.total_aplikasi ?? 0)}
+          ${kartu("Belum di Router", r.belum_di_router ?? 0, (r.belum_di_router ?? 0) > 0 ? "text-rose" : "text-emerald")}
+          ${kartu("Hanya di Router", r.hanya_di_router ?? 0, (r.hanya_di_router ?? 0) > 0 ? "text-warning" : "text-emerald")}
+        </div>
+        <div class="small fw-800 text-uppercase text-muted-custom mb-1">Pelanggan aplikasi yang belum ada di router</div>
+        ${tabelBelum}
+        <div class="small fw-800 text-uppercase text-muted-custom mt-4 mb-1">Secret di router yang tidak terdaftar di aplikasi</div>
+        ${tabelHanyaRouter}
+        <div class="small text-muted-custom mt-3 pt-2 border-top">
+          <i class="bi bi-info-circle me-1"></i>Tampilan maksimal 200 baris per kategori. Operasi ini tidak mengubah data apa pun.
+        </div>
+      </div>`;
+  } catch (err) {
+    wadah.innerHTML = `
+      <div class="surface-card">
+        <div class="d-flex align-items-start gap-2">
+          <i class="bi bi-exclamation-triangle-fill text-danger mt-1"></i>
+          <div>
+            <div class="fw-700 small">Gagal memeriksa selisih</div>
+            <div class="small text-muted-custom">${escSelisih(err.message)}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+}
+
+window.periksaSelisihRouter = periksaSelisihRouter;
 window.loadRouters = loadRouters;
 window.renderRoutersTable = renderRoutersTable;
 window.openRouterForm = openRouterForm;

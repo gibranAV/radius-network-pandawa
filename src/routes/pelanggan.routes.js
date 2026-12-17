@@ -187,37 +187,32 @@ router.get('/:id/riwayat-bayar', async (req, res) => {
       [pelangganId]
     );
 
-    // Jejak pembayaran dari mutasi kas yang menyebut pelanggan ini
+    // Jejak pembayaran permanen dari tabel pembayaran
     let pembayaran = [];
     try {
-      const pola = [plg.nama_ktp, plg.pppoe_user].filter(Boolean);
-      if (pola.length > 0) {
-        const cash = await db.query(
-          `SELECT id, tanggal, kategori, COALESCE(deskripsi, keterangan, '') AS uraian,
-                  nominal, jenis, sumber
-             FROM keuangan_cashflow
-            WHERE tenant_id = $1
-              AND UPPER(jenis) = 'MASUK'
-              AND (${pola.map((_, i) => `COALESCE(deskripsi, keterangan, '') ILIKE $${i + 2}`).join(' OR ')})
-            ORDER BY tanggal DESC, id DESC
-            LIMIT 24`,
-          [tenantId, ...pola.map((p) => `%${p}%`)]
-        );
-        pembayaran = cash.rows;
-      }
+      const hasil = await db.query(
+        `SELECT id, no_invoice, periode, nominal, metode, no_referensi,
+                tgl_bayar, dicatat_oleh, keterangan, dibatalkan
+           FROM pembayaran
+          WHERE tenant_id = $1 AND pelanggan_id = $2
+          ORDER BY tgl_bayar DESC, id DESC
+          LIMIT 36`,
+        [tenantId, pelangganId]
+      );
+      pembayaran = hasil.rows;
     } catch (_) {
-      // Jika tabel kas belum ada / struktur berbeda, biarkan kosong
       pembayaran = [];
     }
 
     const t = tagihan.rows[0] || null;
+    const aktif = pembayaran.filter((x) => !x.dibatalkan);
     const ringkasan = {
       status_tagihan: t ? t.status_bayar : 'Belum Ada Tagihan',
       periode: t ? t.periode : null,
       total_tagihan: t ? Number(t.total_tagihan || t.nominal || 0) : 0,
       terakhir_lunas: t ? t.terakhir_lunas : null,
-      jumlah_pembayaran: pembayaran.length,
-      total_dibayar: pembayaran.reduce((s, x) => s + Number(x.nominal || 0), 0),
+      jumlah_pembayaran: aktif.length,
+      total_dibayar: aktif.reduce((s, x) => s + Number(x.nominal || 0), 0),
     };
 
     res.json({ ok: true, tagihan: t, pembayaran, ringkasan });

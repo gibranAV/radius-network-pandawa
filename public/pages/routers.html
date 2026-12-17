@@ -6,12 +6,18 @@
             <p>Kelola endpoint REST API HTTPS untuk sinkronisasi PPPoE & isolir otomatis</p>
         </div>
         <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="periksaSelisihRouter()" title="Bandingkan data PPPoE aplikasi dengan router (hanya membaca)">
+                <i class="bi bi-arrow-left-right"></i>
+                <span>Periksa Selisih</span>
+            </button>
             <button type="button" class="btn btn-primary-solid" onclick="openRouterForm()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Tambah NAS Router</span>
             </button>
         </div>
     </div>
+
+    <div id="selisih-router-container" class="d-none mb-3"></div>
 
     <div id="router-form-container"></div>
 

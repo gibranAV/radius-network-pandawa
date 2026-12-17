@@ -413,6 +413,9 @@ function ensureAuditLogPanel() {
         <small class="text-muted-custom">Rekam jejak otomatis perubahan data, isolir, tagihan, voucher, dan konfigurasi sistem (retensi 90 hari)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-subtle" onclick="eksporAuditLogCsv()" title="Unduh catatan sesuai filter aktif">
+          <i class="bi bi-filetype-csv me-1 text-success"></i>Ekspor CSV
+        </button>
         <button type="button" class="btn btn-sm btn-subtle" onclick="loadAuditLogs()">
           <i class="bi bi-arrow-clockwise me-1"></i>Refresh Log
         </button>
@@ -570,6 +573,34 @@ function renderAuditLogsTable() {
     '<tr class="empty-row"><td colspan="5" class="text-center py-4 text-muted-custom">Belum ada catatan aktivitas yang sesuai filter.</td></tr>';
 }
 
+// Ekspor audit log sesuai filter yang sedang aktif di layar (CSV)
+function eksporAuditLogCsv() {
+  const q = (document.getElementById("search-audit-log")?.value || "").trim();
+  const fUser = document.getElementById("filter-audit-user")?.value || "ALL";
+  const fMod = document.getElementById("filter-audit-modul")?.value || "ALL";
+  const fDate = document.getElementById("filter-audit-date")?.value || "";
+
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (fUser !== "ALL") params.set("username", fUser);
+  if (fMod !== "ALL") params.set("modul", fMod);
+  if (fDate) {
+    params.set("dari", fDate);
+    params.set("sampai", fDate);
+  }
+
+  // Ekspor memakai cookie sesi, jadi cukup buka tautan langsung
+  const url = `/api/users/audit-logs/export${params.toString() ? "?" + params.toString() : ""}`;
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Ekspor CSV dimulai. Periksa folder unduhan.");
+}
+
+window.eksporAuditLogCsv = eksporAuditLogCsv;
 window.loadAuditLogs = loadAuditLogs;
 window.renderAuditLogsTable = renderAuditLogsTable;
 window.loadUsers = loadUsers;

@@ -3731,3 +3731,57 @@ html[data-theme="dark"] .modal-content .bg-body-secondary {
     animation-duration: 2.5s;
   }
 }
+/* ============================================================
+   PUSAT NOTIFIKASI
+   ============================================================ */
+.notif-dropdown {
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+}
+
+.notif-list {
+  max-height: 380px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.4) transparent;
+}
+
+.notif-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.notif-list::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 999px;
+}
+
+.notif-item {
+  transition: background-color 0.15s ease;
+  cursor: pointer;
+}
+
+.notif-item:hover {
+  background-color: rgba(2, 132, 199, 0.06) !important;
+}
+
+[data-theme="dark"] .notif-item:hover {
+  background-color: rgba(56, 189, 248, 0.09) !important;
+}
+
+[data-theme="dark"] .notif-dropdown {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 575.98px) {
+  .notif-dropdown {
+    width: calc(100vw - 20px);
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: 60px !important;
+    transform: none !important;
+  }
+}

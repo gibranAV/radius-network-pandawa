@@ -350,6 +350,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnPass = document.getElementById("btn-ganti-password");
   if (btnPass) btnPass.addEventListener("click", bukaModalGantiPassword);
 
+  const btnNotif = document.getElementById("btn-notifikasi");
+  if (btnNotif) btnNotif.addEventListener("click", muatNotifikasi);
+
   // Coba pulihkan sesi dari cookie httpOnly. Jika belum login, server
 // mengembalikan 401 dan kita tetap di halaman login tanpa pesan error.
   bootApp(true);
@@ -569,7 +572,96 @@ function logout() {
   document.getElementById("login-view").classList.remove("d-none");
 }
 
-// ================= GANTI PASSWORD SENDIRI =================
+// ================= PUSAT NOTIFIKASI =================
+let _notifTimer = null;
+
+async function muatNotifikasi() {
+  const list = document.getElementById("notif-list");
+  const badge = document.getElementById("notif-badge");
+  if (!list) return;
+
+  try {
+    const res = await apiFetch("/api/notifikasi/ringkasan", { silent401: true });
+    const data = Array.isArray(res.data) ? res.data : [];
+
+    if (badge) {
+      if (data.length > 0) {
+        badge.textContent = data.length > 99 ? "99+" : String(data.length);
+        badge.classList.remove("d-none");
+        badge.classList.toggle("bg-danger", res.mendesak > 0);
+        badge.classList.toggle("bg-secondary", !(res.mendesak > 0));
+      } else {
+        badge.classList.add("d-none");
+      }
+    }
+
+    if (data.length === 0) {
+      list.innerHTML = `<div class="px-3 py-4 text-center small text-muted-custom">
+        <i class="bi bi-check2-circle fs-4 d-block mb-2 text-emerald"></i>
+        Tidak ada notifikasi. Semua berjalan normal.
+      </div>`;
+      return;
+    }
+
+    const warnaTingkat = {
+      tinggi: "border-danger-subtle",
+      sedang: "border-warning-subtle",
+      info: "border-secondary-subtle",
+    };
+    const ikonTingkat = {
+      tinggi: "text-danger",
+      sedang: "text-warning",
+      info: "text-primary",
+    };
+
+    list.innerHTML = data
+      .map(
+        (n) => `
+        <button type="button" class="notif-item w-100 text-start border-0 bg-transparent px-3 py-2 border-bottom ${warnaTingkat[n.tingkat] || ""}"
+          onclick="bukaNotifikasi('${String(n.tautan || "").replace(/'/g, "")}')">
+          <div class="d-flex align-items-start gap-2">
+            <i class="bi ${String(n.ikon || "bi-info-circle").replace(/[^a-z0-9-]/gi, "")} ${ikonTingkat[n.tingkat] || "text-primary"} mt-1"></i>
+            <div class="overflow-hidden">
+              <div class="small fw-700 text-truncate">${escapeHtmlNotif(n.judul)}</div>
+              <div class="small text-muted-custom" style="white-space: normal;">${escapeHtmlNotif(n.detail)}</div>
+            </div>
+          </div>
+        </button>`
+      )
+      .join("");
+  } catch (err) {
+    if (list) list.innerHTML = `<div class="px-3 py-3 small text-rose">Gagal memuat: ${escapeHtmlNotif(err.message)}</div>`;
+  }
+}
+
+function escapeHtmlNotif(v) {
+  return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
+function bukaNotifikasi(halaman) {
+  if (!halaman) return;
+  const dropdown = document.getElementById("notif-menu");
+  if (dropdown) {
+    const inst = window.bootstrap?.Dropdown?.getInstance(dropdown);
+    if (inst) inst.hide();
+  }
+  if (typeof navigateTo === "function") navigateTo(halaman);
+}
+
+// Perbarui notifikasi berkala (ringan, hanya membaca data lokal server)
+function mulaiPollingNotifikasi() {
+  if (_notifTimer) clearInterval(_notifTimer);
+  _notifTimer = setInterval(() => {
+    if (document.getElementById("app-view")?.classList.contains("d-none")) return;
+    muatNotifikasi();
+  }, 5 * 60 * 1000);
+}
 function bukaModalGantiPassword() {
   const isi = `
     <form id="form-ganti-password" onsubmit="event.preventDefault(); simpanPasswordBaru();">
@@ -674,6 +766,8 @@ async function bootApp(diamSaja = false) {
     document.getElementById("login-view").classList.add("d-none");
     document.getElementById("app-view").classList.remove("d-none");
     navigateTo(getFirstAllowedPage());
+    muatNotifikasi();
+    mulaiPollingNotifikasi();
   } catch (err) {
     // Jika pemulihan sesi otomatis gagal, cukup tampilkan halaman login
     // tanpa menampilkan toast error yang mengganggu.

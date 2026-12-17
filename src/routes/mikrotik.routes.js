@@ -165,4 +165,92 @@ router.get('/dashboard', requireAuth, requirePermission('sec-mikrotik', 'sec-das
   }
 });
 
+// GET /api/mikrotik/selisih - Bandingkan data PPPoE aplikasi vs router
+//
+// Berguna sebelum mengaktifkan MT_WRITE_ENABLED=true: memastikan tidak ada
+// secret yang hanya ada di router, atau pelanggan aplikasi yang secret-nya
+// belum ada di router. Operasi ini READ-ONLY dan aman dijalankan kapan pun.
+router.get(
+  '/selisih',
+  requireAuth,
+  requirePermission('sec-mikrotik'),
+  async (req, res) => {
+    try {
+      const tenantId = req.user.tenant_id;
+
+      const routerRes = await db.query(
+        'SELECT * FROM mikrotik_routers WHERE tenant_id = $1 ORDER BY is_primary DESC, id ASC LIMIT 1',
+        [tenantId]
+      );
+      if (routerRes.rows.length === 0) {
+        return res.status(400).json({ ok: false, error: 'Belum ada router terdaftar.' });
+      }
+      const routerCfg = routerRes.rows[0];
+
+      const secrets = await mt.getDaftarSecretMikrotik(routerCfg);
+      if (!Array.isArray(secrets)) {
+        return res.status(502).json({
+          ok: false,
+          error: 'Gagal membaca daftar PPP secret dari router. Periksa koneksi dan kredensial.',
+        });
+      }
+
+      const plgRes = await db.query(
+        `SELECT id, nama_ktp, COALESCE(NULLIF(pppoe_user, ''), id_secret) AS pppoe_user,
+                COALESCE(NULLIF(status, ''), status_layanan, 'Aktif') AS status
+           FROM pelanggan
+          WHERE tenant_id = $1`,
+        [tenantId]
+      );
+
+      const namaRouter = new Set();
+      for (const s of secrets) {
+        const n = String(s.name || '').trim().toLowerCase();
+        if (n) namaRouter.add(n);
+      }
+
+      const namaAplikasi = new Set();
+      const belumDiRouter = [];
+      for (const p of plgRes.rows) {
+        const n = String(p.pppoe_user || '').trim().toLowerCase();
+        if (!n) continue;
+        namaAplikasi.add(n);
+        if (!namaRouter.has(n)) {
+          belumDiRouter.push({ id: p.id, nama: p.nama_ktp, pppoe_user: p.pppoe_user, status: p.status });
+        }
+      }
+
+      // Secret di router yang tidak terdaftar di aplikasi
+      const hanyaDiRouter = [];
+      for (const s of secrets) {
+        const n = String(s.name || '').trim().toLowerCase();
+        if (!n) continue;
+        if (!namaAplikasi.has(n)) {
+          hanyaDiRouter.push({
+            name: s.name,
+            profile: s.profile || '-',
+            disabled: String(s.disabled || 'false') === 'true',
+            comment: s.comment || '',
+          });
+        }
+      }
+
+      res.json({
+        ok: true,
+        ringkasan: {
+          total_router: namaRouter.size,
+          total_aplikasi: namaAplikasi.size,
+          belum_di_router: belumDiRouter.length,
+          hanya_di_router: hanyaDiRouter.length,
+          cocok: belumDiRouter.length === 0 && hanyaDiRouter.length === 0,
+        },
+        belum_di_router: belumDiRouter.slice(0, 200),
+        hanya_di_router: hanyaDiRouter.slice(0, 200),
+      });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: pesanAman(err) });
+    }
+  }
+);
+
 module.exports = { router, ensurePrimaryRouterSeed };

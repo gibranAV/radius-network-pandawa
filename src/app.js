@@ -56,10 +56,11 @@ const oltRoutes = require("./routes/olt.routes");
 const { ensureAuditLogTable, auditAutoLogger } = require("./services/audit.service");
 const { router: hotspotRoutes, ensureHotspotTables } = require("./routes/hotspot.routes");
 const { router: tiketRoutes, ensureTiketTables } = require("./routes/tiket.routes");
-const { startCronJobs } = require("./services/cron.service");
+const { startCronJobs, ensureBillingSchema } = require("./services/cron.service");
 const { ensureBroadcastTablesAndSeed } = require("./services/waGateway.service");
 const { ensureOltTables } = require("./services/oltGateway.service");
 const settingsRoutes = require("./routes/settings.routes");
+const notifikasiRoutes = require("./routes/notifikasi.routes");
 const { ensureTenantSchema } = require("./services/tenant.service");
 
 const app = express();
@@ -96,6 +97,7 @@ app.use("/api/mapping", mappingRoutes);
 app.use("/api/hotspot", hotspotRoutes);
 app.use("/api/tiket", tiketRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/notifikasi", notifikasiRoutes);
 
 // 404 untuk endpoint API yang tidak dikenal
 app.use("/api", (req, res) => {
@@ -133,6 +135,7 @@ async function startServer() {
 
     await ensureDefaultSuperAdmin();
     await ensureTenantSchema();
+    await ensureBillingSchema();
     await ensurePrimaryRouterSeed(1);
     await ensureBroadcastTablesAndSeed();
     await ensureOltTables();

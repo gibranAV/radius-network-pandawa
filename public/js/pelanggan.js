@@ -620,29 +620,42 @@ async function muatRiwayatBayarPelanggan(id) {
 
     let blokBayar = '';
     if (bayar.length === 0) {
-      blokBayar = `<div class="small text-muted-custom py-1">Belum ada jejak pembayaran pada catatan kas.</div>`;
+      blokBayar = `<div class="small text-muted-custom py-1">Belum ada pembayaran tercatat. Pembayaran akan muncul otomatis saat tagihan ditandai Lunas.</div>`;
     } else {
       const baris = bayar
-        .map(
-          (b) => `
-          <tr>
-            <td class="mono-num small text-nowrap">${escapeHtmlPlg(String(b.tanggal || '').slice(0, 10) || '-')}</td>
-            <td class="small">${escapeHtmlPlg(b.uraian || b.kategori || '-')}</td>
+        .map((b) => {
+          const batal = Boolean(b.dibatalkan);
+          return `
+          <tr class="${batal ? "text-decoration-line-through text-muted-custom" : ""}">
+            <td class="mono-num small text-nowrap">${escapeHtmlPlg(String(b.tgl_bayar || "").slice(0, 10) || "-")}</td>
+            <td class="mono-num small text-nowrap">${escapeHtmlPlg(b.periode || "-")}</td>
+            <td class="small text-nowrap">${escapeHtmlPlg(b.metode || "-")}</td>
             <td class="mono-num text-end text-nowrap">${rupiah(b.nominal || 0)}</td>
-          </tr>`
-        )
+            <td class="small text-center text-nowrap">${
+              batal
+                ? '<span class="badge bg-secondary-subtle text-secondary">DIBATALKAN</span>'
+                : '<span class="badge bg-emerald-soft text-emerald">SAH</span>'
+            }</td>
+          </tr>`;
+        })
         .join('');
       blokBayar = `
         <table class="table table-sm table-modern align-middle mb-0">
           <thead>
             <tr>
               <th class="small">Tanggal</th>
-              <th class="small">Uraian</th>
+              <th class="small">Periode</th>
+              <th class="small">Metode</th>
               <th class="small text-end">Nominal</th>
+              <th class="small text-center">Status</th>
             </tr>
           </thead>
           <tbody>${baris}</tbody>
         </table>`;
+
+      if (r.jumlah_pembayaran >= 0) {
+        blokBayar += `<div class="small text-muted-custom mt-2">Total pembayaran sah: <strong class="mono-num">${rupiah(r.total_dibayar || 0)}</strong> (${r.jumlah_pembayaran} transaksi)</div>`;
+      }
     }
 
     wadah.innerHTML = blokTagihan + blokBayar;

@@ -582,7 +582,6 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
     const tglAnnivRaw = normalizeDateIsoWib(req.body.tgl_anniversary);
     const tglAnniversary =
       tipeBilling === 'Anniversary Billing' && tglAnnivRaw ? tglAnnivRaw : null;
-    const nominalBersih = Math.max(0, Number(String(req.body.nominal || 0).replace(/[^0-9]/g, '')));
     const statusBayar = String(req.body.status_bayar || 'Belum Bayar').trim();
     const clientUpdatedAt = String(req.body.expected_updated_at || '').trim();
     const nowStamp = String(Date.now());
@@ -594,6 +593,15 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
       [pelangganId, tenantId]
     );
     const existing = existingRes.rows[0] || null;
+
+    // Nominal final: pakai nilai kiriman; jika kosong, jatuh ke tagihan tersimpan
+    // atau harga paket agar pelunasan tidak tercatat 0 tanpa sengaja.
+    let nominalBersih = Math.max(0, Number(String(req.body.nominal || 0).replace(/[^0-9]/g, '')));
+    if (!nominalBersih) {
+      const dariTagihan = Number(existing ? existing.total_tagihan || existing.nominal : 0);
+      const dariPaket = Number(pk.harga_bulanan || pk.harga || 0);
+      nominalBersih = Math.max(0, dariTagihan || dariPaket);
+    }
     const serverUpdatedAt = existing ? String(existing.updated_at_ms || '').trim() : '';
 
     if (existing && serverUpdatedAt && clientUpdatedAt && clientUpdatedAt !== serverUpdatedAt) {
@@ -640,6 +648,28 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
         });
         lastTrxId = kodeRekap;
         cashflowUpdated = true;
+
+        // Catat pembayaran permanen (tidak pernah di-reset siklus bulanan)
+        if (!wasLunas) {
+          await db.query(
+            `INSERT INTO pembayaran
+               (tenant_id, pelanggan_id, billing_id, no_invoice, periode, nominal,
+                metode, no_referensi, dicatat_oleh, keterangan)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              tenantId,
+              pelangganId,
+              existing ? existing.id : null,
+              noInvoice,
+              periodeAktif,
+              nominalBersih,
+              metodeBayar,
+              kodeRekap || '',
+              req.user.nama || req.user.username,
+              'Pelunasan tagihan',
+            ]
+          );
+        }
       }
     } else if (statusBayar === 'Belum Bayar' || statusBayar === 'Isolir') {
       if (statusBayar === 'Isolir') {
@@ -654,6 +684,21 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
           nominalSebelumnya || nominalBersih
         );
         lastTrxId = '';
+
+        // Tandai pembayaran terakhir sebagai dibatalkan (jejak tetap tersimpan)
+        await db.query(
+          `UPDATE pembayaran
+              SET dibatalkan = TRUE,
+                  dibatalkan_pada = NOW(),
+                  dibatalkan_oleh = $1
+            WHERE id = (
+              SELECT id FROM pembayaran
+               WHERE tenant_id = $2 AND pelanggan_id = $3 AND dibatalkan = FALSE
+               ORDER BY tgl_bayar DESC, id DESC
+               LIMIT 1
+            )`,
+          [req.user.nama || req.user.username, tenantId, pelangganId]
+        ).catch(() => {});
       }
     }
 

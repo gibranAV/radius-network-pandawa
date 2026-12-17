@@ -100,6 +100,37 @@ async function ensureBillingSchema() {
         ALTER TABLE keuangan_cashflow
           ADD COLUMN IF NOT EXISTS referensi VARCHAR(100) DEFAULT ''
       `);
+      // Tabel pembayaran permanen: satu baris per pelunasan.
+      // billing_pelanggan hanya menyimpan status berjalan (di-reset tiap siklus),
+      // sedangkan tabel ini menyimpan jejak historis yang tidak pernah dihapus.
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS pembayaran (
+          id SERIAL PRIMARY KEY,
+          tenant_id INTEGER NOT NULL DEFAULT 1,
+          pelanggan_id INTEGER NOT NULL,
+          billing_id INTEGER,
+          no_invoice VARCHAR(60) DEFAULT '',
+          periode VARCHAR(20) DEFAULT '',
+          nominal NUMERIC(12,2) NOT NULL DEFAULT 0,
+          metode VARCHAR(50) DEFAULT 'Transfer Bank',
+          no_referensi VARCHAR(100) DEFAULT '',
+          tgl_bayar TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          dicatat_oleh VARCHAR(150) DEFAULT '',
+          keterangan TEXT DEFAULT '',
+          dibatalkan BOOLEAN NOT NULL DEFAULT FALSE,
+          dibatalkan_pada TIMESTAMPTZ,
+          dibatalkan_oleh VARCHAR(150) DEFAULT '',
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+      `);
+      await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_pembayaran_pelanggan
+          ON pembayaran (tenant_id, pelanggan_id, tgl_bayar DESC)
+      `);
+      await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_pembayaran_tanggal
+          ON pembayaran (tenant_id, tgl_bayar DESC)
+      `);
     })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
