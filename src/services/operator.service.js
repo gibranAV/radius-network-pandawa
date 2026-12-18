@@ -536,6 +536,64 @@ async function prosesKedaluwarsaDanPengingat() {
   return hasil;
 }
 
+// Hapus tenant beserta seluruh datanya. Beberapa tabel menyimpan tenant_id
+// tanpa foreign key, jadi dibersihkan eksplisit lebih dulu. Audit log sengaja
+// dipertahankan sebagai jejak historis.
+async function hapusTenant(id, kodeKonfirmasi) {
+  await ensureOperatorSchema();
+  const tenantId = Number(id);
+
+  const t = await db.query("SELECT id, kode_isp, nama_isp FROM tenants WHERE id = $1", [tenantId]);
+  if (t.rows.length === 0) throw new Error("Tenant tidak ditemukan.");
+  const row = t.rows[0];
+
+  if (String(kodeKonfirmasi || "").trim().toUpperCase() !== String(row.kode_isp).toUpperCase()) {
+    throw new Error(`Ketik ulang kode ISP "${row.kode_isp}" untuk konfirmasi.`);
+  }
+
+  const daftarTabel = [
+    "wa_queue",
+    "wa_reminder_log",
+    "wa_templates",
+    "wa_settings",
+    "hotspot_cashflow",
+    "hotspot_vouchers",
+    "hotspot_profiles",
+    "hotspot_settings",
+    "olt_onus",
+    "olts",
+    "tiket_riwayat",
+    "tiket_gangguan",
+    "tiket_psb",
+    "pelanggan_akun",
+    "langganan_reminder_log",
+    "pembayaran",
+  ];
+
+  return db.withTransaction(async (client) => {
+    const dibersihkan = {};
+    for (const tabel of daftarTabel) {
+      await client.query("SAVEPOINT sp");
+      try {
+        const r = await client.query(`DELETE FROM ${tabel} WHERE tenant_id = $1`, [tenantId]);
+        dibersihkan[tabel] = r.rowCount;
+        await client.query("RELEASE SAVEPOINT sp");
+      } catch (_) {
+        // Tabel belum ada di instalasi lama: lewati tanpa membatalkan transaksi.
+        await client.query("ROLLBACK TO SAVEPOINT sp");
+      }
+    }
+
+    // Cascade menangani users, pelanggan, billing, router, paket, infrastruktur,
+    // keuangan, invoice langganan, dan pembayaran.
+    const del = await client.query(
+      "DELETE FROM tenants WHERE id = $1 RETURNING id, kode_isp, nama_isp",
+      [tenantId]
+    );
+    return { tenant: del.rows[0], dibersihkan };
+  });
+}
+
 module.exports = {
   ensureOperatorSchema,
   daftarTenant,
@@ -544,6 +602,7 @@ module.exports = {
   perpanjangTenant,
   setStatusTenant,
   resetPasswordAdmin,
+  hapusTenant,
   daftarInvoice,
   buatInvoice,
   bayarInvoice,

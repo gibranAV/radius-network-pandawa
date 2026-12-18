@@ -135,4 +135,17 @@ router.post("/tenants/:id/invoice/:invId/batal", async (req, res) => {
   }
 });
 
+// DELETE /api/operator/tenants/:id - Hapus ISP permanen (wajib ketik kode ISP)
+router.delete("/tenants/:id", async (req, res) => {
+  try {
+    if (Number(req.params.id) === Number(req.user.tenant_id)) {
+      return res.status(400).json({ ok: false, message: "Tidak dapat menghapus tenant milik akun Anda sendiri." });
+    }
+    const hasil = await operator.hapusTenant(req.params.id, req.body?.kode_konfirmasi);
+    res.json({ ok: true, message: `ISP ${hasil.tenant.nama_isp} dihapus permanen.`, data: hasil });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
 module.exports = router;

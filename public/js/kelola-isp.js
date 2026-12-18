@@ -184,6 +184,10 @@ function renderTabelIsp() {
               onclick="resetPasswordIsp(${t.id})">
               <i class="bi bi-key"></i><span class="d-lg-none">Reset</span>
             </button>
+            <button type="button" class="btn btn-act-del btn-act-icon" title="Hapus ISP permanen"
+              onclick="bukaHapusIsp(${t.id})">
+              <i class="bi bi-trash3"></i><span class="d-lg-none">Hapus</span>
+            </button>
           </div>
         </td>
       </tr>`;
@@ -549,6 +553,53 @@ async function batalInvoiceIsp(tenantId, invId) {
   }
 }
 
+// ================= HAPUS ISP =================
+function bukaHapusIsp(id) {
+  const t = allIsp.find((x) => Number(x.id) === Number(id));
+  if (!t) return;
+
+  setModalSize("default");
+  document.getElementById("universalModalTitle").textContent = "Hapus ISP Permanen";
+  document.getElementById("universalModalBody").innerHTML = `
+    <div class="alert alert-danger small mb-3">
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>
+      Menghapus <strong>${escIsp(t.nama_isp)}</strong> akan menghapus SEMUA datanya:
+      pengguna, pelanggan, tagihan, pembayaran, tiket, hotspot, OLT, dan pengaturan WA.
+      <strong>Tindakan ini tidak bisa dibatalkan.</strong>
+    </div>
+    <div class="small text-muted-custom mb-3">
+      Jika ISP hanya berhenti berlangganan sementara, gunakan <strong>Suspend</strong> agar datanya tetap tersimpan.
+      Sebaiknya pastikan backup database terbaru sudah dibuat.
+    </div>
+    <label class="form-label small fw-600">
+      Ketik <code class="mono-num">${escIsp(t.kode_isp)}</code> untuk konfirmasi
+    </label>
+    <input type="text" id="hapus-isp-konfirmasi" class="form-control mono-num mb-3"
+      autocomplete="off" placeholder="${escIsp(t.kode_isp)}">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-subtle" data-bs-dismiss="modal">Batal</button>
+      <button type="button" class="btn btn-rose-soft" onclick="konfirmasiHapusIsp(${id})">
+        <i class="bi bi-trash3 me-1"></i>Hapus Permanen
+      </button>
+    </div>`;
+  universalModal.show();
+}
+
+async function konfirmasiHapusIsp(id) {
+  const kode = document.getElementById("hapus-isp-konfirmasi")?.value.trim() || "";
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ kode_konfirmasi: kode }),
+    });
+    universalModal.hide();
+    showToast(res.message || "ISP dihapus.");
+    await muatKelolaIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
 // ================= TAMPILKAN & KIRIM KREDENSIAL =================
 function tampilkanKredensialIsp({ judul, namaIsp, noHp, username, password }) {
   _kredensialTerakhir = { namaIsp, noHp, username, password };
@@ -654,3 +705,5 @@ window.buatInvoiceIsp = buatInvoiceIsp;
 window.bukaFormBayarIsp = bukaFormBayarIsp;
 window.bayarInvoiceIsp = bayarInvoiceIsp;
 window.batalInvoiceIsp = batalInvoiceIsp;
+window.bukaHapusIsp = bukaHapusIsp;
+window.konfirmasiHapusIsp = konfirmasiHapusIsp;
