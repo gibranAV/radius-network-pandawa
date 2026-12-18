@@ -28,7 +28,9 @@ function samarkanToken(settings) {
 // GET Semua Template
 router.get("/templates", async (req, res) => {
   try {
-    const result = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    const result = await db.query("SELECT * FROM wa_templates WHERE tenant_id = $1 ORDER BY kode_template ASC", [
+      req.user.tenant_id,
+    ]);
     res.json({ ok: true, data: result.rows });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });
@@ -40,42 +42,48 @@ router.post("/templates", async (req, res) => {
   try {
     const { id, kode_template, kategori, judul, isi_pesan } = req.body;
     if (!judul || !isi_pesan) {
-      return res.status(400).json({ ok: false, message: "Judul dan isi pesan wajib diisi." });
+      return res.status(400).json({ ok: false, error: "Judul dan isi pesan wajib diisi." });
     }
+
+    const tenantId = req.user.tenant_id;
 
     if (id) {
       await db.query(
         `UPDATE wa_templates
-         SET kategori = $1, judul = $2, isi_pesan = $3, updated_at = NOW()
-         WHERE id = $4`,
-        [kategori || "Layanan", judul.trim(), isi_pesan.trim(), Number(id)]
+          SET kategori = $1, judul = $2, isi_pesan = $3, updated_at = NOW()
+          WHERE id = $4 AND tenant_id = $5`,
+        [kategori || "Layanan", judul.trim(), isi_pesan.trim(), Number(id), tenantId]
       );
     } else {
       const kodeBaru =
         (kode_template && kode_template.trim()) ||
         `TPL-${Math.floor(100 + Math.random() * 900)}`;
       await db.query(
-        `INSERT INTO wa_templates (kode_template, kategori, judul, isi_pesan, updated_at)
-         VALUES ($1, $2, $3, $4, NOW())`,
-        [kodeBaru, kategori || "Layanan", judul.trim(), isi_pesan.trim()]
+        `INSERT INTO wa_templates (tenant_id, kode_template, kategori, judul, isi_pesan, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
+        [tenantId, kodeBaru, kategori || "Layanan", judul.trim(), isi_pesan.trim()]
       );
     }
 
-    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    const updated = await db.query("SELECT * FROM wa_templates WHERE tenant_id = $1 ORDER BY kode_template ASC", [
+      tenantId,
+    ]);
     res.json({ ok: true, message: "Template berhasil disimpan.", data: updated.rows });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });
   }
 });
 
-// POST Reset 8 Template Resmi Pandawa
+// POST Reset Template (pakai nama ISP tenant ini)
 router.post("/templates/reset", async (req, res) => {
   try {
-    await waGateway.resetDefaultTemplates();
-    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    const tenantId = req.user.tenant_id;
+    const { waGateway } = require("../services/waGateway.service");
+    await waGateway.resetDefaultTemplates(tenantId);
+    const updated = await db.query("SELECT * FROM wa_templates WHERE tenant_id = $1 ORDER BY kode_template ASC", [tenantId]);
     res.json({
       ok: true,
-      message: "8 Template resmi Pandawa Network Solution berhasil dimuat ulang.",
+      message: "Template sesuai nama ISP tenant ini berhasil dimuat ulang.",
       data: updated.rows,
     });
   } catch (err) {
@@ -83,11 +91,15 @@ router.post("/templates/reset", async (req, res) => {
   }
 });
 
-// DELETE Hapus Template
 router.delete("/templates/:id", async (req, res) => {
   try {
-    await db.query("DELETE FROM wa_templates WHERE id = $1", [Number(req.params.id)]);
-    const updated = await db.query("SELECT * FROM wa_templates ORDER BY id ASC");
+    await db.query("DELETE FROM wa_templates WHERE id = $1 AND tenant_id = $2", [
+      Number(req.params.id),
+      req.user.tenant_id,
+    ]);
+    const updated = await db.query("SELECT * FROM wa_templates WHERE tenant_id = $1 ORDER BY kode_template ASC", [
+      req.user.tenant_id,
+    ]);
     res.json({ ok: true, message: "Template dihapus.", data: updated.rows });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });
@@ -97,17 +109,20 @@ router.delete("/templates/:id", async (req, res) => {
 // GET Status Gateway, Pengaturan & Statistik Antrean
 router.get("/status", async (req, res) => {
   try {
-    const settings = await waGateway.getWaSettings();
+    const tenantId = req.user.tenant_id;
+    const settings = await waGateway.getWaSettings(tenantId);
     const device = waGateway.getDeviceStatus();
-    const qStats = await db.query(`
-      SELECT
+    const qStats = await db.query(
+      `SELECT
         COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
         COUNT(*) FILTER (WHERE status = 'SENT')::int AS sent,
         COUNT(*) FILTER (WHERE status = 'FAILED')::int AS failed
-      FROM wa_queue
-    `);
+      FROM wa_queue WHERE tenant_id = $1`,
+      [tenantId]
+    );
     const recentLogs = await db.query(
-      "SELECT * FROM wa_queue ORDER BY id DESC LIMIT 25"
+      "SELECT * FROM wa_queue WHERE tenant_id = $1 ORDER BY id DESC LIMIT 25",
+      [tenantId]
     );
 
     res.json({
@@ -137,25 +152,40 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
     const remJamSelesai = Math.min(24, Math.max(remJamMulai + 1, parseInt(req.body.reminder_jam_selesai, 10) || 16));
     const remBatas = Math.min(500, Math.max(1, parseInt(req.body.reminder_batas_harian, 10) || 50));
 
+    const tenantId = req.user.tenant_id;
+
     // Jika token yang dikirim masih dalam bentuk tersamarkan (mengandung *),
     // pertahankan token lama agar tidak rusak karena nilai masking.
     let tokenFinal = String(api_token || "").trim();
     if (tokenFinal.includes("*")) {
-      const lama = await db.query("SELECT api_token FROM wa_settings WHERE id = 1");
+      const lama = await db.query("SELECT api_token FROM wa_settings WHERE tenant_id = $1 LIMIT 1", [tenantId]);
       tokenFinal = lama.rows[0]?.api_token || "";
     }
     // Enkripsi token sebelum disimpan (idempoten: nilai yang sudah terenkripsi
     // tidak akan dienkripsi ulang).
     tokenFinal = crypto.encrypt(tokenFinal);
 
+    // Upsert per tenant: tenant baru mendapat baris pengaturan sendiri
     await db.query(
-      `UPDATE wa_settings
-       SET provider = $1, api_url = $2, api_token = $3, delay_min = $4, delay_max = $5,
-           reminder_aktif = $6, reminder_hari_sebelum = $7,
-           reminder_jam_mulai = $8, reminder_jam_selesai = $9,
-           reminder_batas_harian = $10, updated_at = NOW()
-       WHERE id = 1`,
+      `INSERT INTO wa_settings
+         (tenant_id, provider, api_url, api_token, delay_min, delay_max,
+          reminder_aktif, reminder_hari_sebelum, reminder_jam_mulai,
+          reminder_jam_selesai, reminder_batas_harian, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+       ON CONFLICT (tenant_id) DO UPDATE SET
+         provider = EXCLUDED.provider,
+         api_url = EXCLUDED.api_url,
+         api_token = EXCLUDED.api_token,
+         delay_min = EXCLUDED.delay_min,
+         delay_max = EXCLUDED.delay_max,
+         reminder_aktif = EXCLUDED.reminder_aktif,
+         reminder_hari_sebelum = EXCLUDED.reminder_hari_sebelum,
+         reminder_jam_mulai = EXCLUDED.reminder_jam_mulai,
+         reminder_jam_selesai = EXCLUDED.reminder_jam_selesai,
+         reminder_batas_harian = EXCLUDED.reminder_batas_harian,
+         updated_at = NOW()`,
       [
+        tenantId,
         String(provider || "LINKED_DEVICE").toUpperCase(),
         String(api_url || "").trim(),
         tokenFinal,
@@ -173,7 +203,7 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
       waGateway.connectLinkedDevice().catch(() => {});
     }
 
-    const updated = await waGateway.getWaSettings();
+    const updated = await waGateway.getWaSettings(tenantId);
     res.json({
       ok: true,
       message: "Pengaturan WA Gateway berhasil disimpan.",
@@ -255,7 +285,7 @@ router.post("/device/logout", requireRole("Super Admin"), async (req, res) => {
 router.post("/send-single", async (req, res) => {
   try {
     const { no_hp, pesan } = req.body;
-    const result = await waGateway.dispatchSingleMessage(no_hp, pesan);
+    const result = await waGateway.dispatchSingleMessage(no_hp, pesan, req.user.tenant_id);
     res.json({ ok: true, message: `Pesan terkirim via ${result.provider}.` });
   } catch (err) {
     res.status(400).json({ ok: false, message: pesanAman(err) });
@@ -269,7 +299,7 @@ router.post("/blast", async (req, res) => {
     if (!Array.isArray(targets) || targets.length === 0) {
       return res.status(400).json({ ok: false, message: "Tidak ada target pelanggan yang dipilih." });
     }
-    const count = await waGateway.enqueueMessages(targets);
+    const count = await waGateway.enqueueMessages(targets, req.user.tenant_id);
     res.json({
       ok: true,
       message: `${count} pesan masuk antrean broadcast (dikirim bertahap dengan jeda acak anti-spam).`,

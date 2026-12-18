@@ -186,7 +186,7 @@ async function susunAntreanPengingat(tenantId = 1, opsi = {}) {
       .catch(() => {});
   }
 
-  const masuk = await waGateway.enqueueMessages(antrean);
+  const masuk = await waGateway.enqueueMessages(antrean, tenantId);
 
   await db.query(
     "UPDATE wa_settings SET reminder_terakhir_jalan = $1 WHERE id = 1",

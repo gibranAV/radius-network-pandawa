@@ -98,7 +98,8 @@ async function ensureBroadcastTablesAndSeed() {
   await db.query(`
     CREATE TABLE IF NOT EXISTS wa_templates (
       id SERIAL PRIMARY KEY,
-      kode_template VARCHAR(30) UNIQUE NOT NULL,
+      tenant_id INTEGER NOT NULL DEFAULT 1,
+      kode_template VARCHAR(30) NOT NULL,
       kategori VARCHAR(60) NOT NULL DEFAULT 'Layanan',
       judul VARCHAR(200) NOT NULL,
       isi_pesan TEXT NOT NULL,
@@ -108,7 +109,8 @@ async function ensureBroadcastTablesAndSeed() {
 
   await db.query(`
     CREATE TABLE IF NOT EXISTS wa_settings (
-      id INTEGER PRIMARY KEY DEFAULT 1,
+      id SERIAL PRIMARY KEY,
+      tenant_id INTEGER NOT NULL DEFAULT 1,
       provider VARCHAR(30) NOT NULL DEFAULT 'LINKED_DEVICE',
       api_url VARCHAR(255) DEFAULT '',
       api_token VARCHAR(255) DEFAULT '',
@@ -127,6 +129,53 @@ async function ensureBroadcastTablesAndSeed() {
       ADD COLUMN IF NOT EXISTS reminder_jam_selesai INTEGER DEFAULT 16,
       ADD COLUMN IF NOT EXISTS reminder_batas_harian INTEGER DEFAULT 50,
       ADD COLUMN IF NOT EXISTS reminder_terakhir_jalan DATE
+  `);
+
+  // ============================================================
+  // MIGRASI MULTI-TENANT UNTUK TABEL WHATSAPP
+  // Sebelumnya wa_settings bersifat singleton (id = 1) dan wa_templates
+  // maupun wa_queue tidak memiliki tenant_id. Migrasi berikut aman
+  // dijalankan berulang dan mempertahankan data lama sebagai tenant 1.
+  // ============================================================
+
+  // wa_settings: jadikan per-tenant
+  await db.query(`
+    ALTER TABLE wa_settings ADD COLUMN IF NOT EXISTS tenant_id INTEGER;
+    UPDATE wa_settings SET tenant_id = 1 WHERE tenant_id IS NULL;
+    ALTER TABLE wa_settings ALTER COLUMN tenant_id SET DEFAULT 1;
+    ALTER TABLE wa_settings ALTER COLUMN tenant_id SET NOT NULL;
+    ALTER TABLE wa_settings ALTER COLUMN id DROP DEFAULT;
+  `);
+  await db.query(`CREATE SEQUENCE IF NOT EXISTS wa_settings_id_seq`);
+  await db.query(`
+    ALTER TABLE wa_settings ALTER COLUMN id SET DEFAULT nextval('wa_settings_id_seq');
+    SELECT setval('wa_settings_id_seq', GREATEST((SELECT COALESCE(MAX(id), 0) FROM wa_settings), 1));
+  `);
+  await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_settings_tenant ON wa_settings (tenant_id)`);
+
+  // wa_templates: unik per tenant, bukan global
+  await db.query(`
+    ALTER TABLE wa_templates ADD COLUMN IF NOT EXISTS tenant_id INTEGER;
+    UPDATE wa_templates SET tenant_id = 1 WHERE tenant_id IS NULL;
+    ALTER TABLE wa_templates ALTER COLUMN tenant_id SET DEFAULT 1;
+    ALTER TABLE wa_templates ALTER COLUMN tenant_id SET NOT NULL;
+    ALTER TABLE wa_templates DROP CONSTRAINT IF EXISTS wa_templates_kode_template_key;
+  `);
+  await db.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_templates_tenant_kode
+      ON wa_templates (tenant_id, kode_template)
+  `);
+
+  // wa_queue: tambahkan tenant_id agar antrean terpisah per ISP
+  await db.query(`
+    ALTER TABLE wa_queue ADD COLUMN IF NOT EXISTS tenant_id INTEGER;
+    UPDATE wa_queue SET tenant_id = 1 WHERE tenant_id IS NULL;
+    ALTER TABLE wa_queue ALTER COLUMN tenant_id SET DEFAULT 1;
+    ALTER TABLE wa_queue ALTER COLUMN tenant_id SET NOT NULL;
+  `);
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_wa_queue_tenant_status
+      ON wa_queue (tenant_id, status, id)
   `);
 
   await db.query(`
@@ -151,6 +200,7 @@ async function ensureBroadcastTablesAndSeed() {
   await db.query(`
     CREATE TABLE IF NOT EXISTS wa_queue (
       id SERIAL PRIMARY KEY,
+      tenant_id INTEGER NOT NULL DEFAULT 1,
       pelanggan_id INTEGER NULL,
       nama_penerima VARCHAR(150) DEFAULT '',
       no_hp VARCHAR(40) NOT NULL,
@@ -164,18 +214,18 @@ async function ensureBroadcastTablesAndSeed() {
   `);
 
   await db.query(`
-    INSERT INTO wa_settings (id, provider, delay_min, delay_max)
+    INSERT INTO wa_settings (tenant_id, provider, delay_min, delay_max)
     VALUES (1, 'LINKED_DEVICE', 30, 60)
-    ON CONFLICT (id) DO NOTHING;
+    ON CONFLICT (tenant_id) DO NOTHING;
   `);
 
-  const countRes = await db.query("SELECT COUNT(*)::int AS total FROM wa_templates");
+  const countRes = await db.query("SELECT COUNT(*)::int AS total FROM wa_templates WHERE tenant_id = 1");
   if (countRes.rows[0].total === 0) {
-    await resetDefaultTemplates();
+    await resetDefaultTemplates(1);
   }
 
   // Jika mode aktif adalah LINKED_DEVICE dan sesi sudah tersimpan, otomatis sambungkan kembali
-  const cfg = await getWaSettings();
+  const cfg = await getWaSettings(1);
   if (cfg.provider === "LINKED_DEVICE" && fs.existsSync(AUTH_DIR)) {
     connectLinkedDevice().catch((err) => console.error("[WA Auto-Connect]:", err.message));
   }
@@ -183,45 +233,47 @@ async function ensureBroadcastTablesAndSeed() {
   startQueueWorker();
 }
 
-async function resetDefaultTemplates() {
+async function resetDefaultTemplates(tenantId = 1) {
   // Nama ISP diambil dari pengaturan tenant agar template otomatis mengikuti
   // identitas yang diisi di menu Pengaturan, bukan teks tetap.
   let namaIsp = "Pandawa Network Solution";
   try {
     const { getBranding } = require("./tenant.service");
-    const b = await getBranding(1);
+    const b = await getBranding(tenantId);
     if (b && b.nama_isp) namaIsp = b.nama_isp;
   } catch (_) {
     /* gunakan nama bawaan bila pengaturan belum tersedia */
   }
 
-  await db.query("TRUNCATE TABLE wa_templates RESTART IDENTITY");
+  // Hanya hapus template milik tenant ini, agar tenant lain tidak terpengaruh
+  await db.query("DELETE FROM wa_templates WHERE tenant_id = $1", [tenantId]);
   for (const tpl of DEFAULT_TEMPLATES) {
     const isi = String(tpl.isi_pesan).split("{nama_isp}").join(namaIsp);
     await db.query(
-      `INSERT INTO wa_templates (kode_template, kategori, judul, isi_pesan, updated_at)
-       VALUES ($1, $2, $3, $4, NOW())`,
-      [tpl.kode, tpl.kategori, tpl.judul, isi]
+      `INSERT INTO wa_templates (tenant_id, kode_template, kategori, judul, isi_pesan, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())`,
+      [tenantId, tpl.kode, tpl.kategori, tpl.judul, isi]
     );
   }
 }
 
-// Terapkan nama ISP terbaru pada template yang MASIH memakai nama lama.
+// Terapkan nama ISP terbaru pada template tenant yang MASIH memakai nama lama.
 // Dipanggil saat identitas ISP disimpan di menu Pengaturan.
-async function sinkronNamaIspTemplate(namaLama, namaBaru) {
+async function sinkronNamaIspTemplate(namaLama, namaBaru, tenantId = 1) {
   if (!namaBaru) return 0;
   const hasil = await db.query(
     `UPDATE wa_templates
         SET isi_pesan = REPLACE(isi_pesan, $1, $2),
             updated_at = NOW()
-      WHERE isi_pesan LIKE '%' || $1 || '%'`,
-    [namaLama || "Pandawa Network Solution", namaBaru]
+      WHERE tenant_id = $3
+        AND isi_pesan LIKE '%' || $1 || '%'`,
+    [namaLama || "Pandawa Network Solution", namaBaru, tenantId]
   );
   return hasil.rowCount;
 }
 
-async function getWaSettings() {
-  const res = await db.query("SELECT * FROM wa_settings WHERE id = 1");
+async function getWaSettings(tenantId = 1) {
+  const res = await db.query("SELECT * FROM wa_settings WHERE tenant_id = $1 LIMIT 1", [tenantId]);
   if (res.rows.length > 0) {
     const row = { ...res.rows[0] };
     // Token di database terenkripsi; kembalikan nilai asli ke pemakai internal
@@ -230,6 +282,7 @@ async function getWaSettings() {
   }
   return {
     id: 1,
+    tenant_id: tenantId,
     provider: "LINKED_DEVICE",
     api_url: "",
     api_token: "",
@@ -349,11 +402,11 @@ function getDeviceStatus() {
 }
 
 // ================= 3. PENGIRIMAN MULTI-PROVIDER =================
-async function dispatchSingleMessage(noHpRaw, pesan) {
+async function dispatchSingleMessage(noHpRaw, pesan, tenantId = 1) {
   const phone = formatPhoneIndo(noHpRaw);
   if (!phone) throw new Error("Nomor WhatsApp tidak valid atau kosong.");
 
-  const cfg = await getWaSettings();
+  const cfg = await getWaSettings(tenantId);
   const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
 
   if (provider === "LINKED_DEVICE") {
@@ -415,16 +468,16 @@ async function dispatchSingleMessage(noHpRaw, pesan) {
 }
 
 // ================= 4. WORKER ANTREAN ANTI-SPAM (RANDOM DELAY) =================
-async function enqueueMessages(items) {
+async function enqueueMessages(items, tenantId = 1) {
   if (!Array.isArray(items) || items.length === 0) return 0;
   let inserted = 0;
   for (const item of items) {
     const phone = formatPhoneIndo(item.no_hp);
     if (!phone || !item.pesan) continue;
     await db.query(
-      `INSERT INTO wa_queue (pelanggan_id, nama_penerima, no_hp, pesan, status, created_at)
-       VALUES ($1, $2, $3, $4, 'PENDING', NOW())`,
-      [item.pelanggan_id || null, String(item.nama || ""), phone, String(item.pesan)]
+      `INSERT INTO wa_queue (pelanggan_id, tenant_id, nama_penerima, no_hp, pesan, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, 'PENDING', NOW())`,
+      [item.pelanggan_id || null, tenantId, String(item.nama || ""), phone, String(item.pesan)]
     );
     inserted++;
   }
