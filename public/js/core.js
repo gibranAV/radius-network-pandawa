@@ -8,6 +8,8 @@ let allPaket = [];
 let allRouters = [];
 let allInfra = [];
 let universalModal = null;
+// True bila pengguna sedang dipaksa mengganti password awal buatan operator.
+let _wajibGantiPassword = false;
 
 const pageHtmlCache = {};
 const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
@@ -32,6 +34,8 @@ const PAGE_TO_PERMISSION = {
 
 function canAccessPage(page) {
   if (!currentUser) return false;
+  // Halaman platform hanya untuk Operator, bukan sekadar Super Admin tenant.
+  if (page === "kelola-isp") return !!currentUser.is_operator;
   if (currentUser.role === "Super Admin") return true;
   const reqPerm = PAGE_TO_PERMISSION[page];
   if (!reqPerm) return true;
@@ -337,6 +341,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   modalEl.addEventListener("hidden.bs.modal", () => {
     setModalSize("default");
+    if (universalModal && universalModal._config) {
+      universalModal._config.backdrop = true;
+      universalModal._config.keyboard = true;
+    }
+    // Jangan biarkan modal wajib-ganti-password ditutup sebelum password diganti.
+    if (_wajibGantiPassword) setTimeout(() => bukaModalGantiPassword(true), 150);
   });
 
   initTheme();
@@ -517,6 +527,7 @@ async function navigateTo(page) {
     keuangan: "Keuangan & Cashflow",
     users: "Akses Pengguna",
     settings: "Pengaturan Aplikasi",
+    "kelola-isp": "Kelola ISP & Langganan",
   };
   document.getElementById("topbar-title").textContent = titles[page] || "Pandawa Network";
 
@@ -539,6 +550,7 @@ async function navigateTo(page) {
     if (page === "keuangan" && typeof loadKeuangan === "function") await loadKeuangan();
     if (page === "users" && typeof loadUsers === "function") await loadUsers();
     if (page === "settings" && typeof initSettingsPage === "function") await initSettingsPage();
+    if (page === "kelola-isp" && typeof initKelolaIspPage === "function") await initKelolaIspPage();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -663,7 +675,7 @@ function mulaiPollingNotifikasi() {
     muatNotifikasi();
   }, 5 * 60 * 1000);
 }
-function bukaModalGantiPassword() {
+function bukaModalGantiPassword(force = false) {
   const isi = `
     <form id="form-ganti-password" onsubmit="event.preventDefault(); simpanPasswordBaru();">
       <div class="mb-3">
@@ -696,10 +708,12 @@ function bukaModalGantiPassword() {
       </div>
       <div class="alert alert-warning small">
         <i class="bi bi-info-circle me-1"></i>
-        Setelah password diubah, gunakan password baru pada login berikutnya.
+        ${force
+          ? "Anda memakai password sementara dari operator. Ganti password terlebih dahulu, lalu login ulang."
+          : "Setelah password diubah, gunakan password baru pada login berikutnya."}
       </div>
       <div class="d-flex justify-content-end gap-2 pt-2 border-top">
-        <button type="button" class="btn btn-subtle" data-bs-dismiss="modal">Batal</button>
+        ${force ? "" : '<button type="button" class="btn btn-subtle" data-bs-dismiss="modal">Batal</button>'}
         <button type="submit" class="btn btn-primary-solid">
           <i class="bi bi-check2-circle me-1"></i>Simpan Password
         </button>
@@ -711,7 +725,10 @@ function bukaModalGantiPassword() {
   if (!titleEl || !bodyEl || typeof universalModal === "undefined" || !universalModal) {
     return showToast("Form ganti password tidak tersedia.", "error");
   }
-  titleEl.textContent = "Ganti Password";
+  if (force) {
+    universalModal._config = { ...(universalModal._config || {}), backdrop: "static", keyboard: false };
+  }
+  titleEl.textContent = force ? "Ganti Password Wajib" : "Ganti Password";
   bodyEl.innerHTML = isi;
   universalModal.show();
 }
@@ -743,7 +760,13 @@ async function simpanPasswordBaru() {
       body: JSON.stringify({ password_lama: lama, password_baru: baru }),
     });
     showToast(res.message || "Password berhasil diubah.");
-    document.getElementById("universalModal") && bootstrap.Modal.getInstance(document.getElementById("universalModal"))?.hide();
+    bootstrap.Modal.getInstance(document.getElementById("universalModal"))?.hide();
+
+    if (_wajibGantiPassword) {
+      _wajibGantiPassword = false;
+      // Token lama masih membawa penanda "wajib ganti", jadi paksa login ulang.
+      setTimeout(logout, 700);
+    }
   } catch (err) {
     showToast(err.message || "Gagal mengubah password.", "error");
   }
@@ -766,6 +789,15 @@ async function bootApp(diamSaja = false) {
 
     document.getElementById("login-view").classList.add("d-none");
     document.getElementById("app-view").classList.remove("d-none");
+
+    // Password awal buatan operator wajib diganti sebelum memakai aplikasi.
+    if (currentUser.must_change_password) {
+      _wajibGantiPassword = true;
+      bukaModalGantiPassword(true);
+      return;
+    }
+
+    _wajibGantiPassword = false;
     navigateTo(getFirstAllowedPage());
     muatNotifikasi();
     mulaiPollingNotifikasi();

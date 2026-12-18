@@ -1,5 +1,6 @@
 // File: src/routes/settings.routes.js
 const express = require("express");
+const db = require("../config/db");
 const { requireAuth, requireRole } = require("../middlewares/auth");
 const { pesanAman } = require("../middlewares/pesanError");
 const { getBranding, updateTenantBranding } = require("../services/tenant.service");
@@ -21,8 +22,15 @@ router.get("/branding", async (req, res) => {
 // GET /api/settings/tenant - detail untuk halaman Setting (Super Admin)
 router.get("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) => {
   try {
-    const branding = await getBranding(req.user.tenant_id || 1);
-    res.json({ ok: true, data: branding });
+    const tenantId = req.user.tenant_id || 1;
+    const branding = await getBranding(tenantId);
+    const lg = await db
+      .query(
+        "SELECT paket, status_langganan, mulai_langganan, akhir_langganan FROM tenants WHERE id = $1 LIMIT 1",
+        [tenantId]
+      )
+      .catch(() => ({ rows: [] }));
+    res.json({ ok: true, data: branding, langganan: lg.rows[0] || null });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
@@ -44,7 +52,7 @@ router.put("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
     const namaBaru = String(branding?.nama_isp || "").trim();
     if (namaLama && namaBaru && namaLama !== namaBaru) {
       templateDiperbarui = await waGateway
-        .sinkronNamaIspTemplate(namaLama, namaBaru)
+        .sinkronNamaIspTemplate(namaLama, namaBaru, tenantId)
         .catch(() => 0);
     }
 

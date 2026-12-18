@@ -1,0 +1,62 @@
+<!-- File: public/pages/kelola-isp.html -->
+<section id="page-kelola-isp" class="page-section">
+    <!-- HEADER BAR -->
+    <div class="page-header-bar">
+        <div>
+            <h4>Kelola ISP &amp; Langganan</h4>
+            <p>Buat akun ISP baru, kirim kredensial, dan atur masa aktifnya</p>
+        </div>
+
+        <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="muatKelolaIsp()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh</span>
+            </button>
+            <button type="button" class="btn btn-primary-solid" onclick="bukaFormIspBaru()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Tambah ISP</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- KPI -->
+    <div class="row g-3 mb-4" id="isp-kpi"></div>
+
+    <!-- FORM INLINE -->
+    <div id="isp-inline-form-container"></div>
+
+    <!-- DAFTAR ISP -->
+    <div class="surface-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <div class="section-icon bg-primary-soft text-primary"><i class="bi bi-buildings"></i></div>
+                <div>
+                    <h6 class="fw-800 mb-0">Daftar ISP Terdaftar</h6>
+                    <small class="text-muted-custom">Setiap ISP memiliki data, pengguna, dan pelanggan terpisah.</small>
+                </div>
+            </div>
+            <input type="text" id="isp-search" class="form-control form-control-sm" style="max-width: 250px;"
+                placeholder="Cari nama, kode, atau email ISP..." oninput="renderTabelIsp()" />
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>ISP</th>
+                        <th>Admin</th>
+                        <th>Paket</th>
+                        <th>Status</th>
+                        <th>Masa Aktif</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="isp-tbody">
+                    <tr class="empty-row">
+                        <td colspan="6" class="text-center text-muted-custom py-4">Memuat data ISP...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>

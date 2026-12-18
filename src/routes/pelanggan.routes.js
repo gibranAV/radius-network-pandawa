@@ -8,6 +8,7 @@ const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const crypto = require('../services/crypto.service');
+const portal = require('../services/portal.service');
 
 // Kredensial pelanggan yang tersimpan terenkripsi dibuka di sini
 // sebelum dikirim ke frontend / dipakai untuk sinkron MikroTik.
@@ -233,6 +234,62 @@ router.get('/:id/riwayat-bayar', async (req, res) => {
     res.json({ ok: true, tagihan: t, pembayaran, ringkasan });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// ================= AKUN PORTAL PELANGGAN =================
+// Akun mandiri untuk pelanggan (tagihan, riwayat, lapor gangguan).
+// Kredensial hanya dikembalikan sekali saat dibuat/di-reset.
+
+router.get('/:id/akun-portal', async (req, res) => {
+  try {
+    const akun = await portal.getAkunPelanggan(req.user.tenant_id, req.params.id);
+    res.json({ ok: true, akun });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.post(
+  '/:id/akun-portal',
+  requireRole('Super Admin', 'Admin Billing', 'Teknisi'),
+  async (req, res) => {
+    try {
+      const kredensial = await portal.buatAkunPelanggan(req.user.tenant_id, req.params.id, req.body || {});
+      res.json({
+        ok: true,
+        message: 'Akun portal pelanggan berhasil dibuat.',
+        kredensial,
+      });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: pesanAman(err) });
+    }
+  }
+);
+
+router.put(
+  '/:id/akun-portal/reset',
+  requireRole('Super Admin', 'Admin Billing'),
+  async (req, res) => {
+    try {
+      const kredensial = await portal.resetPasswordPelanggan(req.user.tenant_id, req.params.id, req.body || {});
+      res.json({
+        ok: true,
+        message: 'Password portal berhasil dibuat ulang.',
+        kredensial,
+      });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: pesanAman(err) });
+    }
+  }
+);
+
+router.delete('/:id/akun-portal', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+  try {
+    const hasil = await portal.nonaktifkanAkunPelanggan(req.user.tenant_id, req.params.id);
+    res.json({ ok: true, message: `Akun portal ${hasil.username} dinonaktifkan.` });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: pesanAman(err) });
   }
 });
 

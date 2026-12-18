@@ -547,6 +547,14 @@ async function bukaDetailPelanggan360(id) {
       </div>
     </div>
 
+    <!-- Akun Portal Pelanggan -->
+    <div class="p-3 rounded-3 border mb-3" id="portal-akun-box-${id}">
+      <div class="small fw-800 text-uppercase text-primary mb-2">
+        <i class="bi bi-person-badge me-1"></i>Akun Portal Pelanggan
+      </div>
+      <div class="small text-muted-custom">Memuat status akun...</div>
+    </div>
+
     <!-- Bagian Bawah: Ringkasan Tagihan & Pintasan -->
     <div class="p-3 rounded-3 border bg-body-tertiary">
       <div class="small fw-800 text-uppercase text-muted-custom mb-2">
@@ -579,6 +587,7 @@ async function bukaDetailPelanggan360(id) {
 
   universalModal.show();
   muatRiwayatBayarPelanggan(id);
+  muatAkunPortalPelanggan(id);
 }
 
 // Ambil & tampilkan status tagihan + jejak pembayaran di modal 360°
@@ -767,3 +776,166 @@ window.pilihSemuaPelanggan = pilihSemuaPelanggan;
 window.siapkanBroadcast = siapkanBroadcast;
 window.bukaModalWaPelanggan = bukaModalWaPelanggan;
 window.toggleStatusPppoePelanggan = toggleStatusPppoePelanggan;
+
+// ================= AKUN PORTAL PELANGGAN =================
+let _kredensialPortal = {};
+
+function pelangganById(id) {
+  return (allPelanggan || []).find((x) => Number(x.id) === Number(id)) || {};
+}
+
+function headerAkunPortal() {
+  return `<div class="small fw-800 text-uppercase text-primary mb-2"><i class="bi bi-person-badge me-1"></i>Akun Portal Pelanggan</div>`;
+}
+
+async function muatAkunPortalPelanggan(id) {
+  const box = document.getElementById(`portal-akun-box-${id}`);
+  if (!box) return;
+  try {
+    const res = await apiFetch(`/api/pelanggan/${id}/akun-portal`);
+    renderAkunPortalBox(id, res.akun);
+  } catch (err) {
+    box.innerHTML = headerAkunPortal() + `<div class="small text-rose">${escapeHtmlPlg(err.message)}</div>`;
+  }
+}
+
+function renderAkunPortalBox(id, akun) {
+  const box = document.getElementById(`portal-akun-box-${id}`);
+  if (!box) return;
+
+  if (!akun) {
+    box.innerHTML =
+      headerAkunPortal() +
+      `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="small text-muted-custom">Belum ada akun portal. Buatkan agar pelanggan bisa cek tagihan & lapor gangguan sendiri.</div>
+        <button type="button" class="btn btn-sm btn-primary-solid" onclick="buatAkunPortalPelanggan(${id})">
+          <i class="bi bi-plus-lg me-1"></i>Buatkan Akun
+        </button>
+      </div>`;
+    return;
+  }
+
+  const aktif = akun.status === "Aktif";
+  box.innerHTML =
+    headerAkunPortal() +
+    `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="small">
+        <div>
+          <span class="text-muted-custom">Username:</span> <strong class="mono-num">${escapeHtmlPlg(akun.username)}</strong>
+          <span class="badge ${aktif ? "bg-emerald-soft text-emerald" : "bg-subtle text-muted-custom"} ms-1">${escapeHtmlPlg(akun.status)}</span>
+          ${akun.must_change_password ? '<span class="badge bg-amber-soft text-amber ms-1">Wajib ganti password</span>' : ""}
+        </div>
+        <div class="text-muted-custom">Login terakhir: ${akun.last_login ? new Date(akun.last_login).toLocaleString("id-ID") : "-"}</div>
+      </div>
+      <div class="d-flex gap-1 flex-wrap">
+        <button type="button" class="btn btn-sm btn-subtle" onclick="resetAkunPortalPelanggan(${id})">
+          <i class="bi bi-key me-1"></i>Reset Password
+        </button>
+        ${aktif ? `<button type="button" class="btn btn-sm btn-rose-soft" onclick="nonaktifkanAkunPortalPelanggan(${id})"><i class="bi bi-slash-circle me-1"></i>Nonaktifkan</button>` : ""}
+      </div>
+    </div>`;
+}
+
+async function buatAkunPortalPelanggan(id) {
+  try {
+    const res = await apiFetch(`/api/pelanggan/${id}/akun-portal`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    tampilkanKredensialPortal(id, res.kredensial);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function resetAkunPortalPelanggan(id) {
+  if (!confirm("Buat password portal baru? Password lama langsung tidak berlaku.")) return;
+  try {
+    const res = await apiFetch(`/api/pelanggan/${id}/akun-portal/reset`, {
+      method: "PUT",
+      body: JSON.stringify({}),
+    });
+    tampilkanKredensialPortal(id, res.kredensial);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function nonaktifkanAkunPortalPelanggan(id) {
+  if (!confirm("Nonaktifkan akun portal pelanggan ini?")) return;
+  try {
+    const res = await apiFetch(`/api/pelanggan/${id}/akun-portal`, { method: "DELETE" });
+    showToast(res.message || "Akun portal dinonaktifkan.");
+    muatAkunPortalPelanggan(id);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function tampilkanKredensialPortal(id, kredensial) {
+  const box = document.getElementById(`portal-akun-box-${id}`);
+  if (!box || !kredensial) return;
+
+  const p = pelangganById(id);
+  const nama = p.nama_pelanggan || p.nama_ktp || "Pelanggan";
+  const noHp = p.no_hp || "";
+  const url = `${window.location.origin}/portal`;
+  _kredensialPortal[id] = { ...kredensial, nama, noHp, url };
+
+  box.innerHTML =
+    headerAkunPortal() +
+    `<div class="alert alert-warning small py-2 mb-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>Catat atau kirim sekarang. <strong>Password tidak bisa ditampilkan lagi.</strong>
+    </div>
+    <div class="bg-body-tertiary rounded-3 p-2 mb-2 small">
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Alamat</span><strong class="mono-num text-end">${escapeHtmlPlg(url)}</strong></div>
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Username</span><strong class="mono-num">${escapeHtmlPlg(kredensial.username)}</strong></div>
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Password</span><strong class="mono-num">${escapeHtmlPlg(kredensial.password)}</strong></div>
+    </div>
+    <div class="d-flex justify-content-end gap-1 flex-wrap">
+      <button type="button" class="btn btn-sm btn-subtle" onclick="salinKredensialPortal(${id})">
+        <i class="bi bi-clipboard me-1"></i>Salin
+      </button>
+      <button type="button" class="btn btn-sm btn-excel" onclick="kirimKredensialPortalWa(${id})">
+        <i class="bi bi-whatsapp me-1"></i>Kirim via WA
+      </button>
+      <button type="button" class="btn btn-sm btn-primary-solid" onclick="muatAkunPortalPelanggan(${id})">
+        <i class="bi bi-check2 me-1"></i>Selesai
+      </button>
+    </div>`;
+}
+
+function teksKredensialPortal(id) {
+  const k = _kredensialPortal[id];
+  if (!k) return "";
+  return (
+    `Halo ${k.nama},\n\n` +
+    `Akun portal pelanggan Anda sudah dibuat.\n\n` +
+    `Alamat: ${k.url}\n` +
+    `Username: ${k.username}\n` +
+    `Password awal: ${k.password}\n\n` +
+    `Demi keamanan, segera ganti password setelah login pertama.\n` +
+    `Terima kasih.`
+  );
+}
+
+function salinKredensialPortal(id) {
+  const teks = teksKredensialPortal(id);
+  if (teks) copyTeksPelanggan(teks, "Kredensial portal");
+}
+
+function kirimKredensialPortalWa(id) {
+  const k = _kredensialPortal[id];
+  if (!k) return;
+  let no = String(k.noHp || "").replace(/[^0-9]/g, "");
+  if (no.startsWith("0")) no = "62" + no.slice(1);
+  if (!no) return showToast("Nomor HP pelanggan tidak tersedia.", "warning");
+  window.open(`https://wa.me/${no}?text=${encodeURIComponent(teksKredensialPortal(id))}`, "_blank");
+}
+
+window.muatAkunPortalPelanggan = muatAkunPortalPelanggan;
+window.buatAkunPortalPelanggan = buatAkunPortalPelanggan;
+window.resetAkunPortalPelanggan = resetAkunPortalPelanggan;
+window.nonaktifkanAkunPortalPelanggan = nonaktifkanAkunPortalPelanggan;
+window.salinKredensialPortal = salinKredensialPortal;
+window.kirimKredensialPortalWa = kirimKredensialPortalWa;

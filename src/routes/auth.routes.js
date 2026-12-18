@@ -125,21 +125,38 @@ router.post('/login', async (req, res) => {
     }
 
     const result = await db.query(
-      `SELECT u.*, t.nama_isp, t.kode_isp
+      `SELECT u.*, t.nama_isp, t.kode_isp, t.is_active AS tenant_aktif,
+              t.status_langganan, t.akhir_langganan
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
-       WHERE LOWER(u.username) = $1 LIMIT 1`,
+       WHERE LOWER(u.username) = $1
+          OR (COALESCE(u.email, '') <> '' AND LOWER(u.email) = $1)
+       LIMIT 1`,
       [username]
     );
 
     if (result.rows.length === 0) {
       catatGagalLogin(username, ip);
-      return res.status(401).json({ ok: false, error: 'Username atau Password salah!' });
+      return res.status(401).json({ ok: false, error: 'Username/Email atau Password salah!' });
     }
 
     const user = result.rows[0];
     if (user.status !== 'Aktif') {
       return res.status(403).json({ ok: false, error: 'Akun Anda berstatus Nonaktif. Hubungi Super Admin.' });
+    }
+
+    // Operator Platform (pemilik aplikasi) tidak ikut terkena masa langganan tenant.
+    const isOperator = !!user.is_operator;
+    if (!isOperator) {
+      const statusLangganan = String(user.status_langganan || 'Aktif').trim();
+      const akhir = user.akhir_langganan ? new Date(user.akhir_langganan) : null;
+      const kedaluwarsa = akhir && akhir.getTime() < new Date(new Date().toDateString()).getTime();
+      if (user.tenant_aktif === false || statusLangganan === 'Suspended' || statusLangganan === 'Expired' || kedaluwarsa) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Langganan ISP Anda sedang tidak aktif atau masa aktifnya telah berakhir. Hubungi operator aplikasi.',
+        });
+      }
     }
 
     const validPass = await bcrypt.compare(password, user.password_hash);
@@ -166,9 +183,12 @@ router.post('/login', async (req, res) => {
       kode_isp: user.kode_isp,
       nama_isp: user.nama_isp,
       username: user.username,
+      email: user.email || '',
       nama: user.nama_lengkap,
       role: user.role,
       permissions,
+      is_operator: isOperator,
+      must_change_password: !!user.must_change_password,
     };
 
     const token = jwt.sign(tokenPayload, JWT_SECRET, {
@@ -205,8 +225,9 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const fresh = await db.query(
-      `SELECT u.id, u.tenant_id, u.username, u.nama_lengkap, u.role, u.permissions, u.status,
-              t.kode_isp, t.nama_isp
+      `SELECT u.id, u.tenant_id, u.username, u.email, u.nama_lengkap, u.role, u.permissions, u.status,
+              u.is_operator, u.must_change_password,
+              t.kode_isp, t.nama_isp, t.status_langganan, t.akhir_langganan
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
        WHERE u.id = $1 LIMIT 1`,
@@ -231,9 +252,14 @@ router.get('/me', requireAuth, async (req, res) => {
         kode_isp: u.kode_isp,
         nama_isp: u.nama_isp,
         username: u.username,
+        email: u.email || '',
         nama: u.nama_lengkap,
         role: u.role,
         permissions,
+        is_operator: !!u.is_operator,
+        must_change_password: !!u.must_change_password,
+        status_langganan: u.status_langganan,
+        akhir_langganan: u.akhir_langganan,
       },
       branding: await getBranding(u.tenant_id).catch(() => null),
     });
@@ -272,9 +298,12 @@ router.put('/password', requireAuth, async (req, res) => {
     }
 
     const hashBaru = await bcrypt.hash(passwordBaru, 10);
-    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hashBaru, req.user.id]);
+    await db.query('UPDATE users SET password_hash = $1, must_change_password = FALSE WHERE id = $2', [
+      hashBaru,
+      req.user.id,
+    ]);
 
-    res.json({ ok: true, message: 'Password berhasil diubah. Gunakan password baru pada login berikutnya.' });
+    res.json({ ok: true, message: 'Password berhasil diubah. Silakan login ulang dengan password baru.' });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Gagal mengubah password.' });
   }

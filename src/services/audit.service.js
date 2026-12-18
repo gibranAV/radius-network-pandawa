@@ -18,6 +18,7 @@ const MODULE_LABELS = {
   master: "Master Data & Keuangan",
   broadcast: "Broadcast & WA",
   mapping: "Mapping Topologi",
+  operator: "Operator Platform",
 };
 
 function sanitizeAuditBody(body) {

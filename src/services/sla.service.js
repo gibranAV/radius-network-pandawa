@@ -100,7 +100,7 @@ async function kirimNotifikasiSla(tenantId, daftar) {
     };
   });
 
-  return waGateway.enqueueMessages(items);
+  return waGateway.enqueueMessages(items, tenantId);
 }
 
 async function prosesSlaTenant(tenantId, { kirimNotifikasi = true } = {}) {

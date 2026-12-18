@@ -313,7 +313,9 @@ router.post("/blast", async (req, res) => {
 // POST Bersihkan Riwayat Antrean
 router.post("/queue/clear", async (req, res) => {
   try {
-    await db.query("DELETE FROM wa_queue WHERE status != 'PENDING'");
+    await db.query("DELETE FROM wa_queue WHERE tenant_id = $1 AND status != 'PENDING'", [
+      req.user.tenant_id,
+    ]);
     res.json({ ok: true, message: "Riwayat log terkirim/gagal telah dibersihkan." });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });

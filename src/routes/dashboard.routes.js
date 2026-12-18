@@ -115,7 +115,8 @@ router.get("/ringkasan", async (req, res) => {
     let waHariIni = 0;
     try {
       const waR = await db.query(
-        "SELECT COUNT(*)::int AS n FROM wa_queue WHERE status = 'SENT' AND created_at::date = CURRENT_DATE"
+        "SELECT COUNT(*)::int AS n FROM wa_queue WHERE tenant_id = $1 AND status = 'SENT' AND created_at::date = CURRENT_DATE",
+        [tenantId]
       );
       waHariIni = Number(waR.rows[0]?.n || 0);
     } catch (_) {}

@@ -34,10 +34,11 @@ function rupiah(n) {
 
 // Ambil template pengingat; fallback ke teks bawaan agar tetap jalan
 // walaupun template dihapus pengguna.
-async function ambilTemplate() {
+async function ambilTemplate(tenantId = 1) {
   try {
     const r = await db.query(
-      "SELECT isi_pesan FROM wa_templates WHERE kode_template = 'TPL-04' LIMIT 1"
+      "SELECT isi_pesan FROM wa_templates WHERE kode_template = 'TPL-04' AND tenant_id = $1 LIMIT 1",
+      [tenantId]
     );
     if (r.rows.length > 0 && String(r.rows[0].isi_pesan || "").trim()) {
       return String(r.rows[0].isi_pesan);
@@ -77,7 +78,7 @@ function isiTemplate(tpl, data) {
  * @returns {Promise<{dibuat:number, dilewati:number, alasan?:string}>}
  */
 async function susunAntreanPengingat(tenantId = 1, opsi = {}) {
-  const cfg = await waGateway.getWaSettings();
+  const cfg = await waGateway.getWaSettings(tenantId);
 
   if (!cfg.reminder_aktif) {
     return { dibuat: 0, dilewati: 0, alasan: "Pengingat otomatis belum diaktifkan." };
@@ -150,7 +151,7 @@ async function susunAntreanPengingat(tenantId = 1, opsi = {}) {
     return { dibuat: 0, dilewati: 0, alasan: "Tidak ada tagihan yang perlu diingatkan." };
   }
 
-  const template = await ambilTemplate();
+  const template = await ambilTemplate(tenantId);
   const antrean = [];
   const logIds = [];
 
@@ -189,8 +190,8 @@ async function susunAntreanPengingat(tenantId = 1, opsi = {}) {
   const masuk = await waGateway.enqueueMessages(antrean, tenantId);
 
   await db.query(
-    "UPDATE wa_settings SET reminder_terakhir_jalan = $1 WHERE id = 1",
-    [hariIni]
+    "UPDATE wa_settings SET reminder_terakhir_jalan = $1 WHERE tenant_id = $2",
+    [hariIni, tenantId]
   ).catch(() => {});
 
   logger.info({ tenant: tenantId, antre: masuk, kandidat: kandidat.rows.length }, "Pengingat tagihan disusun");

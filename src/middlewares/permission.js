@@ -103,4 +103,34 @@ function requirePermission(...menuKunci) {
   };
 }
 
-module.exports = { requirePermission, KUNCI_MENU, LABEL_MENU };
+// Operator Platform: pengguna yang mengelola tenant/ISP lain.
+// Dibaca dari database agar perubahan hak akses langsung berlaku.
+async function requireOperator(req, res, next) {
+  try {
+    if (!req.user || !req.user.id) {
+      return res.status(401).json({ ok: false, error: "Sesi berakhir atau belum login." });
+    }
+
+    const hasil = await db.query("SELECT is_operator, status FROM users WHERE id = $1 LIMIT 1", [
+      req.user.id,
+    ]);
+    if (hasil.rows.length === 0) {
+      return res.status(401).json({ ok: false, error: "Akun tidak ditemukan." });
+    }
+    if (String(hasil.rows[0].status || "").toLowerCase() !== "aktif") {
+      return res.status(403).json({ ok: false, error: "Akun Anda berstatus nonaktif." });
+    }
+    if (!hasil.rows[0].is_operator) {
+      return res.status(403).json({
+        ok: false,
+        error: "Akses ditolak. Fitur ini hanya untuk Operator Platform.",
+      });
+    }
+    next();
+  } catch (err) {
+    require("../config/logger").error({ err: err.message }, "Gagal verifikasi operator");
+    res.status(500).json({ ok: false, error: "Gagal memverifikasi hak akses." });
+  }
+}
+
+module.exports = { requirePermission, requireOperator, KUNCI_MENU, LABEL_MENU };

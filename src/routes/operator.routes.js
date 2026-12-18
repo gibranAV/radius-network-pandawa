@@ -1,0 +1,91 @@
+// File: src/routes/operator.routes.js
+// Endpoint khusus Operator Platform untuk mengelola tenant (ISP).
+const express = require("express");
+const { requireAuth } = require("../middlewares/auth");
+const { requireOperator } = require("../middlewares/permission");
+const { pesanAman } = require("../middlewares/pesanError");
+const operator = require("../services/operator.service");
+
+const router = express.Router();
+router.use(requireAuth, requireOperator);
+
+// GET /api/operator/tenants - Daftar seluruh ISP
+router.get("/tenants", async (req, res) => {
+  try {
+    res.json({ ok: true, data: await operator.daftarTenant() });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants - Buat ISP baru + akun admin pertamanya
+router.post("/tenants", async (req, res) => {
+  try {
+    const hasil = await operator.buatTenant(req.body || {});
+    res.json({
+      ok: true,
+      // Kredensial hanya dikirim SEKALI dan sengaja tidak dimasukkan ke
+      // "message" agar tidak tercatat di audit log.
+      message: `ISP ${hasil.tenant.nama_isp} berhasil dibuat.`,
+      data: hasil.tenant,
+      admin: hasil.admin,
+      kredensial: hasil.kredensial,
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// PUT /api/operator/tenants/:id - Ubah paket, status, atau masa aktif
+router.put("/tenants/:id", async (req, res) => {
+  try {
+    const data = await operator.ubahTenant(req.params.id, req.body || {});
+    res.json({ ok: true, message: "Data ISP diperbarui.", data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/perpanjang - Tambah masa aktif (bulan)
+router.post("/tenants/:id/perpanjang", async (req, res) => {
+  try {
+    const data = await operator.perpanjangTenant(req.params.id, req.body?.bulan || 1);
+    res.json({ ok: true, message: `Masa aktif ${data.nama_isp} diperpanjang.`, data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/status - Aktifkan / suspend ISP
+router.post("/tenants/:id/status", async (req, res) => {
+  try {
+    const data = await operator.setStatusTenant(req.params.id, req.body?.status);
+    res.json({
+      ok: true,
+      message:
+        data.status_langganan === "Suspended"
+          ? `${data.nama_isp} ditangguhkan.`
+          : `${data.nama_isp} diaktifkan kembali.`,
+      data,
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/reset-password - Buat ulang password admin ISP
+router.post("/tenants/:id/reset-password", async (req, res) => {
+  try {
+    const hasil = await operator.resetPasswordAdmin(req.params.id);
+    res.json({
+      ok: true,
+      message: "Password admin ISP berhasil dibuat ulang. Kirim kredensial baru kepada ISP.",
+      admin: hasil.admin,
+      kredensial: { username: hasil.admin.username, password: hasil.password },
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+module.exports = router;

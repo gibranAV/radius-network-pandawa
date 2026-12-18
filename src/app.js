@@ -64,6 +64,10 @@ const notifikasiRoutes = require("./routes/notifikasi.routes");
 const dashboardRoutes = require("./routes/dashboard.routes");
 const monitoringRoutes = require("./routes/monitoring.routes");
 const { ensureTenantSchema } = require("./services/tenant.service");
+const operatorRoutes = require("./routes/operator.routes");
+const { ensureOperatorSchema } = require("./services/operator.service");
+const portalRoutes = require("./routes/portal.routes");
+const { ensurePortalSchema } = require("./services/portal.service");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -99,6 +103,13 @@ app.use("/api/mapping", mappingRoutes);
 app.use("/api/hotspot", hotspotRoutes);
 app.use("/api/tiket", tiketRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/operator", operatorRoutes);
+app.use("/api/portal", portalRoutes);
+
+// Portal pelanggan (halaman mandiri). /portal.html juga bisa diakses langsung.
+app.get("/portal", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "portal.html"));
+});
 app.use("/api/notifikasi", notifikasiRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/monitoring", monitoringRoutes);
@@ -139,6 +150,8 @@ async function startServer() {
 
     await ensureDefaultSuperAdmin();
     await ensureTenantSchema();
+    await ensureOperatorSchema();
+    await ensurePortalSchema();
     await ensureBillingSchema();
     await ensurePrimaryRouterSeed(1);
     await ensureBroadcastTablesAndSeed();

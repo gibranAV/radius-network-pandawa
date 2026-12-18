@@ -117,8 +117,53 @@ async function muatPengaturanTenant() {
     const res = await apiFetch("/api/settings/tenant");
     _brandingCache = res.data || brandingDefault();
     isiFormPengaturan(_brandingCache);
+    renderLanggananIsp(res.langganan);
   } catch (err) {
     showToast(err.message, "error");
+  }
+}
+
+function renderLanggananIsp(lg) {
+  if (!lg) return;
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  const fmt = (v) =>
+    v ? new Date(v).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" }) : "-";
+
+  setText("set-langganan-paket", `Paket ${lg.paket || "Basic"}`);
+  setText("set-langganan-periode", `${fmt(lg.mulai_langganan)} – ${fmt(lg.akhir_langganan)}`);
+
+  const akhir = lg.akhir_langganan ? new Date(lg.akhir_langganan) : null;
+  const sisa = akhir ? Math.ceil((akhir.getTime() - new Date(new Date().toDateString()).getTime()) / 86400000) : null;
+  const status = String(lg.status_langganan || "Aktif");
+
+  const statusEl = document.getElementById("set-langganan-status");
+  if (statusEl) {
+    const habis = status === "Expired" || (sisa !== null && sisa < 0);
+    const segera = sisa !== null && sisa >= 0 && sisa <= 7;
+    statusEl.textContent = habis ? "Kedaluwarsa" : status;
+    statusEl.className = `badge ${
+      habis || status === "Suspended"
+        ? "bg-rose-soft text-rose"
+        : segera
+        ? "bg-amber-soft text-amber"
+        : "bg-emerald-soft text-emerald"
+    }`;
+  }
+
+  const sisaEl = document.getElementById("set-langganan-sisa");
+  if (sisaEl) {
+    sisaEl.textContent =
+      sisa === null ? "-" : sisa < 0 ? `${Math.abs(sisa)} hari lewat` : `Sisa ${sisa} hari`;
+    sisaEl.className = `badge mono-num ${
+      sisa !== null && sisa < 0
+        ? "bg-rose-soft text-rose"
+        : sisa !== null && sisa <= 7
+        ? "bg-amber-soft text-amber"
+        : "bg-primary-soft text-primary"
+    }`;
   }
 }
 

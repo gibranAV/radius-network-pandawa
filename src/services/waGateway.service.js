@@ -13,6 +13,11 @@ const _crypto = require("./crypto.service");
 
 const AUTH_DIR = path.join(__dirname, "..", "..", "auth_info_baileys");
 
+// Sesi Linked Device (Baileys) hanya satu per proses. Tentukan tenant
+// pemiliknya agar pesan tenant lain tidak ikut terkirim dari nomor WA
+// yang salah. Tenant lain tetap bisa memakai provider Fonnte/Wablas.
+const WA_SESSION_TENANT_ID = Math.max(1, Number(process.env.WA_SESSION_TENANT_ID || 1));
+
 const DEFAULT_TEMPLATES = [
   {
     kode: "TPL-01",
@@ -225,7 +230,7 @@ async function ensureBroadcastTablesAndSeed() {
   }
 
   // Jika mode aktif adalah LINKED_DEVICE dan sesi sudah tersimpan, otomatis sambungkan kembali
-  const cfg = await getWaSettings(1);
+  const cfg = await getWaSettings(WA_SESSION_TENANT_ID);
   if (cfg.provider === "LINKED_DEVICE" && fs.existsSync(AUTH_DIR)) {
     connectLinkedDevice().catch((err) => console.error("[WA Auto-Connect]:", err.message));
   }
@@ -358,7 +363,7 @@ async function connectLinkedDevice() {
           waState.phoneNumber = "";
           waState.pushName = "";
         } else {
-          const cfg = await getWaSettings().catch(() => ({ provider: "LINKED_DEVICE" }));
+          const cfg = await getWaSettings(WA_SESSION_TENANT_ID).catch(() => ({ provider: "LINKED_DEVICE" }));
           if (cfg.provider === "LINKED_DEVICE") {
             setTimeout(() => connectLinkedDevice().catch(() => {}), 4000);
           }
@@ -410,6 +415,11 @@ async function dispatchSingleMessage(noHpRaw, pesan, tenantId = 1) {
   const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
 
   if (provider === "LINKED_DEVICE") {
+    if (Number(tenantId) !== WA_SESSION_TENANT_ID) {
+      throw new Error(
+        "Perangkat WA tertaut hanya milik tenant pemilik sesi. Gunakan provider Fonnte/Wablas untuk tenant ini."
+      );
+    }
     if (!waSock || waState.status !== "CONNECTED") {
       throw new Error("Perangkat WA belum tertaut (Disconnected). Silakan scan QR di menu Pengaturan Gateway.");
     }
@@ -504,22 +514,26 @@ async function processNextQueueItem() {
   let nextDelayMs = 5000;
 
   try {
-    const cfg = await getWaSettings();
-    const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
+    const qRes = await db.query(
+      "SELECT * FROM wa_queue WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1"
+    );
 
-    if (provider === "MANUAL_WAME") {
-      nextDelayMs = 10000;
-    } else if (provider === "LINKED_DEVICE" && waState.status !== "CONNECTED") {
-      nextDelayMs = 6000;
+    if (qRes.rows.length === 0) {
+      nextDelayMs = 4000;
     } else {
-      const qRes = await db.query(
-        "SELECT * FROM wa_queue WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1"
-      );
+      const job = qRes.rows[0];
+      // Setiap pesan memakai pengaturan gateway milik tenant pengirimnya,
+      // bukan selalu tenant 1.
+      const cfg = await getWaSettings(job.tenant_id || 1);
+      const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
 
-      if (qRes.rows.length > 0) {
-        const job = qRes.rows[0];
+      if (provider === "MANUAL_WAME") {
+        nextDelayMs = 10000;
+      } else if (provider === "LINKED_DEVICE" && waState.status !== "CONNECTED") {
+        nextDelayMs = 6000;
+      } else {
         try {
-          const sentRes = await dispatchSingleMessage(job.no_hp, job.pesan);
+          const sentRes = await dispatchSingleMessage(job.no_hp, job.pesan, job.tenant_id || 1);
           await db.query(
             `UPDATE wa_queue
              SET status = 'SENT', provider_used = $1, sent_at = NOW(), error_msg = ''
@@ -542,8 +556,6 @@ async function processNextQueueItem() {
         const maxSec = Math.max(minSec, Number(cfg.delay_max) || 60);
         const randomSec = Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec;
         nextDelayMs = randomSec * 1000;
-      } else {
-        nextDelayMs = 4000;
       }
     }
   } catch (err) {

@@ -1,0 +1,444 @@
+// File: public/js/kelola-isp.js
+// Halaman Operator Platform: kelola tenant (ISP) & langganannya.
+
+let allIsp = [];
+let _kredensialTerakhir = null;
+
+function escIsp(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function tglIsp(val) {
+  if (!val) return "-";
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function sisaHariIsp(akhir) {
+  if (!akhir) return null;
+  const target = new Date(akhir);
+  if (isNaN(target.getTime())) return null;
+  const hariIni = new Date(new Date().toDateString());
+  return Math.ceil((target.getTime() - hariIni.getTime()) / 86400000);
+}
+
+function statusIsp(t) {
+  const st = String(t.status_langganan || "Aktif");
+  const sisa = sisaHariIsp(t.akhir_langganan);
+
+  if (t.is_active === false || st === "Suspended") {
+    return { key: "suspended", label: "Ditangguhkan", cls: "bg-rose-soft text-rose" };
+  }
+  if (st === "Expired" || (sisa !== null && sisa < 0)) {
+    return { key: "expired", label: "Kedaluwarsa", cls: "bg-rose-soft text-rose" };
+  }
+  if (sisa !== null && sisa <= 7) {
+    return { key: "soon", label: "Segera Berakhir", cls: "bg-amber-soft text-amber" };
+  }
+  return { key: "active", label: "Aktif", cls: "bg-emerald-soft text-emerald" };
+}
+
+async function initKelolaIspPage() {
+  await muatKelolaIsp();
+}
+
+async function muatKelolaIsp() {
+  const tbody = document.getElementById("isp-tbody");
+  if (tbody) {
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="text-center text-muted-custom py-4">Memuat data ISP...</td></tr>`;
+  }
+  try {
+    const res = await apiFetch("/api/operator/tenants");
+    allIsp = Array.isArray(res.data) ? res.data : [];
+    renderKpiIsp();
+    renderTabelIsp();
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="text-center text-rose py-4">Gagal memuat: ${escIsp(err.message)}</td></tr>`;
+    }
+  }
+}
+
+function renderKpiIsp() {
+  const el = document.getElementById("isp-kpi");
+  if (!el) return;
+
+  const aktif = allIsp.filter((t) => ["active", "soon"].includes(statusIsp(t).key)).length;
+  const segera = allIsp.filter((t) => statusIsp(t).key === "soon").length;
+  const ditangguhkan = allIsp.filter((t) => ["suspended", "expired"].includes(statusIsp(t).key)).length;
+
+  el.innerHTML = `
+    <div class="col-6 col-xl-3">
+      <div class="metric-tile h-100">
+        <div class="metric-icon bg-primary-soft text-primary"><i class="bi bi-buildings"></i></div>
+        <div class="min-w-0">
+          <div class="metric-label">Total ISP</div>
+          <div class="metric-value mono-num fs-5 mt-1">${allIsp.length}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="metric-tile h-100">
+        <div class="metric-icon bg-emerald-soft text-emerald"><i class="bi bi-check-circle-fill"></i></div>
+        <div class="min-w-0">
+          <div class="metric-label">Langganan Aktif</div>
+          <div class="metric-value mono-num text-emerald fs-5 mt-1">${aktif}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="metric-tile h-100">
+        <div class="metric-icon bg-amber-soft text-amber"><i class="bi bi-hourglass-split"></i></div>
+        <div class="min-w-0">
+          <div class="metric-label">Segera Berakhir (7 hari)</div>
+          <div class="metric-value mono-num text-amber fs-5 mt-1">${segera}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="metric-tile h-100">
+        <div class="metric-icon bg-rose-soft text-rose"><i class="bi bi-slash-circle-fill"></i></div>
+        <div class="min-w-0">
+          <div class="metric-label">Ditangguhkan / Habis</div>
+          <div class="metric-value mono-num text-rose fs-5 mt-1">${ditangguhkan}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderTabelIsp() {
+  const tbody = document.getElementById("isp-tbody");
+  if (!tbody) return;
+
+  const q = String(document.getElementById("isp-search")?.value || "").trim().toLowerCase();
+  const list = allIsp.filter((t) => {
+    if (!q) return true;
+    return `${t.nama_isp || ""} ${t.kode_isp || ""} ${t.email || ""} ${t.admin_username || ""} ${t.admin_email || ""}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="text-center text-muted-custom py-4">
+      ${allIsp.length === 0 ? "Belum ada ISP. Klik <strong>Tambah ISP</strong> untuk membuat yang pertama." : "Tidak ada ISP yang cocok dengan pencarian."}
+    </td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map((t) => {
+      const st = statusIsp(t);
+      const sisa = sisaHariIsp(t.akhir_langganan);
+      const sisaTeks =
+        sisa === null ? "" : sisa < 0 ? `${Math.abs(sisa)} hari lewat` : `sisa ${sisa} hari`;
+      const sisaKelas =
+        sisa !== null && sisa < 0 ? "text-rose" : sisa !== null && sisa <= 7 ? "text-amber" : "text-muted-custom";
+      const ditangguhkan = st.key === "suspended";
+
+      return `
+      <tr>
+        <td class="mob-card-head">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="min-w-0">
+              <div class="fw-800 text-truncate">${escIsp(t.nama_isp || "-")}</div>
+              <div class="small text-muted-custom mono-num">${escIsp(t.kode_isp || "-")}</div>
+            </div>
+            <div class="d-lg-none"><span class="badge ${st.cls}">${st.label}</span></div>
+          </div>
+        </td>
+        <td data-label="Admin">
+          <div class="fw-700 small mono-num">${escIsp(t.admin_username || "-")}</div>
+          <div class="small text-muted-custom">${escIsp(t.admin_email || t.email || "-")}</div>
+        </td>
+        <td data-label="Paket">
+          <span class="badge bg-subtle text-muted-custom">${escIsp(t.paket || "Basic")}</span>
+          <div class="small text-muted-custom mt-1">${Number(t.jumlah_pelanggan || 0)} pelanggan</div>
+        </td>
+        <td data-label="Status">
+          <div class="d-none d-lg-block"><span class="badge ${st.cls}">${st.label}</span></div>
+          <div class="small ${sisaKelas} d-lg-none">${sisaTeks}</div>
+        </td>
+        <td data-label="Masa Aktif">
+          <div class="small mono-num fw-600">s.d. ${tglIsp(t.akhir_langganan)}</div>
+          <div class="small ${sisaKelas}">${sisaTeks}</div>
+        </td>
+        <td class="mob-card-actions text-end">
+          <div class="mob-btn-group d-inline-flex justify-content-end gap-1 flex-wrap">
+            <button type="button" class="btn btn-act-edit btn-act-icon" title="Perpanjang 1 bulan"
+              onclick="perpanjangIsp(${t.id})">
+              <i class="bi bi-calendar-plus"></i><span class="d-lg-none">Perpanjang</span>
+            </button>
+            <button type="button" class="btn ${ditangguhkan ? "btn-act-maps" : "btn-act-del"} btn-act-icon"
+              title="${ditangguhkan ? "Aktifkan kembali" : "Tangguhkan ISP"}"
+              onclick="ubahStatusIsp(${t.id}, '${ditangguhkan ? "Aktif" : "Suspended"}')">
+              <i class="bi ${ditangguhkan ? "bi-play-circle" : "bi-pause-circle"}"></i>
+              <span class="d-lg-none">${ditangguhkan ? "Aktifkan" : "Suspend"}</span>
+            </button>
+            <button type="button" class="btn btn-act-maps btn-act-icon" title="Reset password admin & kirim kredensial"
+              onclick="resetPasswordIsp(${t.id})">
+              <i class="bi bi-key"></i><span class="d-lg-none">Reset</span>
+            </button>
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function bukaFormIspBaru() {
+  const container = document.getElementById("isp-inline-form-container");
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="inline-form-card">
+      <div class="inline-form-header">
+        <h6 class="inline-form-title"><i class="bi bi-buildings me-2"></i>Tambah ISP Baru</h6>
+        <button type="button" class="btn-close-inline" onclick="closeInlineForm('isp-inline-form-container')">
+          <i class="bi bi-x-lg"></i><span>Tutup</span>
+        </button>
+      </div>
+
+      <form onsubmit="simpanIspBaru(event)" class="psb-unified-form">
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label">Nama ISP *</label>
+            <input type="text" id="isp-nama" class="form-control" placeholder="Contoh: Jaya Net Solusi" required>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label">Email Admin *</label>
+            <input type="email" id="isp-email" class="form-control" placeholder="admin@jayanet.id" required>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label">Nomor WhatsApp *</label>
+            <input type="text" id="isp-hp" class="form-control mono-num" placeholder="08xxxxxxxxxx" required>
+          </div>
+          <div class="col-6 col-md-3">
+            <label class="form-label">Paket</label>
+            <select id="isp-paket" class="form-select">
+              <option value="Basic">Basic</option>
+              <option value="Standard">Standard</option>
+              <option value="Premium">Premium</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3">
+            <label class="form-label">Masa Aktif (bulan)</label>
+            <input type="number" id="isp-bulan" class="form-control mono-num" value="1" min="1" max="36">
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Username Admin <span class="text-muted-custom">(opsional)</span></label>
+            <input type="text" id="isp-username" class="form-control mono-num" placeholder="Otomatis dari nama ISP">
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label">Password Awal <span class="text-muted-custom">(opsional)</span></label>
+            <input type="text" id="isp-password" class="form-control mono-num" placeholder="Otomatis & acak jika kosong"
+              autocomplete="off">
+          </div>
+        </div>
+
+        <div class="alert alert-info small mb-3">
+          <i class="bi bi-info-circle me-1"></i>
+          Kredensial hanya ditampilkan sekali setelah disimpan. ISP wajib mengganti password saat login pertama.
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-subtle" onclick="closeInlineForm('isp-inline-form-container')">Batal</button>
+          <button type="submit" class="btn btn-primary-solid">
+            <i class="bi bi-check2-circle"></i> Simpan &amp; Buat ISP
+          </button>
+        </div>
+      </form>
+    </div>`;
+}
+
+async function simpanIspBaru(e) {
+  e.preventDefault();
+  const payload = {
+    nama_isp: document.getElementById("isp-nama").value.trim(),
+    email: document.getElementById("isp-email").value.trim(),
+    no_hp: document.getElementById("isp-hp").value.trim(),
+    paket: document.getElementById("isp-paket").value,
+    bulan: Number(document.getElementById("isp-bulan").value) || 1,
+    username: document.getElementById("isp-username").value.trim(),
+    password: document.getElementById("isp-password").value.trim(),
+  };
+
+  try {
+    const res = await apiFetch("/api/operator/tenants", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    closeInlineForm("isp-inline-form-container");
+    await muatKelolaIsp();
+    tampilkanKredensialIsp({
+      judul: "ISP Berhasil Dibuat",
+      namaIsp: res.data?.nama_isp || payload.nama_isp,
+      noHp: res.data?.no_wa_cs || payload.no_hp,
+      username: res.kredensial?.username || "",
+      password: res.kredensial?.password || "",
+    });
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function perpanjangIsp(id) {
+  const t = allIsp.find((x) => Number(x.id) === Number(id));
+  if (!t) return;
+  if (!confirm(`Perpanjang langganan ${t.nama_isp} selama 1 bulan?`)) return;
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}/perpanjang`, {
+      method: "POST",
+      body: JSON.stringify({ bulan: 1 }),
+    });
+    showToast(res.message || "Masa aktif diperpanjang.");
+    await muatKelolaIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function ubahStatusIsp(id, status) {
+  const t = allIsp.find((x) => Number(x.id) === Number(id));
+  if (!t) return;
+  const aksi = status === "Suspended" ? "menangguhkan" : "mengaktifkan kembali";
+  if (!confirm(`Yakin ${aksi} ${t.nama_isp}?`)) return;
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+    showToast(res.message || "Status diperbarui.");
+    await muatKelolaIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function resetPasswordIsp(id) {
+  const t = allIsp.find((x) => Number(x.id) === Number(id));
+  if (!t) return;
+  if (!confirm(`Buat password baru untuk admin ${t.nama_isp}? Password lama langsung tidak berlaku.`)) return;
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    tampilkanKredensialIsp({
+      judul: "Password Baru Dibuat",
+      namaIsp: t.nama_isp,
+      noHp: t.no_wa_cs,
+      username: res.kredensial?.username || "",
+      password: res.kredensial?.password || "",
+    });
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ================= TAMPILKAN & KIRIM KREDENSIAL =================
+function tampilkanKredensialIsp({ judul, namaIsp, noHp, username, password }) {
+  _kredensialTerakhir = { namaIsp, noHp, username, password };
+
+  const titleEl = document.getElementById("universalModalTitle");
+  const bodyEl = document.getElementById("universalModalBody");
+  if (!titleEl || !bodyEl) return;
+
+  setModalSize("default");
+  titleEl.textContent = judul || "Kredensial ISP";
+
+  bodyEl.innerHTML = `
+    <div class="alert alert-warning small mb-3">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Catat atau kirim sekarang. <strong>Password tidak bisa ditampilkan lagi.</strong>
+    </div>
+
+    <div class="bg-subtle-input rounded-3 p-3 mb-3">
+      <div class="d-flex justify-content-between py-1 small">
+        <span class="text-muted-custom">Nama ISP</span><strong>${escIsp(namaIsp || "-")}</strong>
+      </div>
+      <div class="d-flex justify-content-between py-1 small">
+        <span class="text-muted-custom">Username</span><strong class="mono-num">${escIsp(username || "-")}</strong>
+      </div>
+      <div class="d-flex justify-content-between py-1 small">
+        <span class="text-muted-custom">Password Awal</span><strong class="mono-num">${escIsp(password || "-")}</strong>
+      </div>
+      <div class="d-flex justify-content-between py-1 small">
+        <span class="text-muted-custom">Alamat Aplikasi</span><strong class="mono-num">${escIsp(window.location.origin)}</strong>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-end gap-2">
+      <button type="button" class="btn btn-subtle" onclick="salinKredensialIsp()">
+        <i class="bi bi-clipboard"></i> Salin
+      </button>
+      <button type="button" class="btn btn-excel" onclick="kirimKredensialWaIsp()">
+        <i class="bi bi-whatsapp"></i> Kirim via WA
+      </button>
+      <button type="button" class="btn btn-primary-solid" data-bs-dismiss="modal">
+        <i class="bi bi-check2"></i> Selesai
+      </button>
+    </div>`;
+
+  universalModal.show();
+}
+
+function teksKredensialIsp() {
+  const k = _kredensialTerakhir || {};
+  return (
+    `Halo ${k.namaIsp || ""},\n\n` +
+    `Akun ISP Anda di aplikasi manajemen jaringan sudah dibuat.\n\n` +
+    `Alamat: ${window.location.origin}\n` +
+    `Username: ${k.username || ""}\n` +
+    `Password awal: ${k.password || ""}\n\n` +
+    `Demi keamanan, segera ganti password setelah login pertama.\n` +
+    `Terima kasih.`
+  );
+}
+
+function salinKredensialIsp() {
+  const teks = teksKredensialIsp();
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard
+      .writeText(teks)
+      .then(() => showToast("Kredensial disalin."))
+      .catch(() => showToast("Gagal menyalin. Salin manual ya.", "error"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = teks;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast("Kredensial disalin.");
+    } catch (_) {
+      showToast("Gagal menyalin. Salin manual ya.", "error");
+    }
+    ta.remove();
+  }
+}
+
+function kirimKredensialWaIsp() {
+  const k = _kredensialTerakhir || {};
+  let no = String(k.noHp || "").replace(/[^0-9]/g, "");
+  if (no.startsWith("0")) no = "62" + no.slice(1);
+  if (!no) return showToast("Nomor WhatsApp ISP tidak tersedia.", "warning");
+  window.open(`https://wa.me/${no}?text=${encodeURIComponent(teksKredensialIsp())}`, "_blank");
+}
+
+window.initKelolaIspPage = initKelolaIspPage;
+window.muatKelolaIsp = muatKelolaIsp;
+window.renderTabelIsp = renderTabelIsp;
+window.bukaFormIspBaru = bukaFormIspBaru;
+window.simpanIspBaru = simpanIspBaru;
+window.perpanjangIsp = perpanjangIsp;
+window.ubahStatusIsp = ubahStatusIsp;
+window.resetPasswordIsp = resetPasswordIsp;
+window.salinKredensialIsp = salinKredensialIsp;
+window.kirimKredensialWaIsp = kirimKredensialWaIsp;
