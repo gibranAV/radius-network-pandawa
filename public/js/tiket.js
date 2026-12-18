@@ -904,6 +904,7 @@ async function saveTiketPsbEdits(id) {
     req_ssid: document.getElementById("etpsb-ssid").value.trim(),
     req_pass_wifi: document.getElementById("etpsb-pass").value.trim(),
     catatan_admin: toCapitalizedCaseTiket(document.getElementById("etpsb-catatan").value.trim()),
+    expected_versi: (allTiketPsb || []).find((x) => Number(x.id) === Number(id))?.versi,
   };
 
   const res = await apiFetch(`/api/tiket/psb/${id}`, {
@@ -922,6 +923,10 @@ async function submitUpdateTiketPsb(e, id) {
     await refreshTiketAll();
   } catch (err) {
     showToast(err.message, "error");
+    if (/diubah|Muat ulang/i.test(err.message)) {
+      closeInlineForm("tiket-inline-form-container");
+      await refreshTiketAll();
+    }
   }
 }
 
@@ -977,9 +982,12 @@ async function forwardTiketToPsb(id) {
   try {
     await apiFetch(`/api/tiket/psb/${t.id}`, {
       method: "PUT",
-      body: JSON.stringify({ status: "Diteruskan ke PSB" }),
+      body: JSON.stringify({ status: "Diteruskan ke PSB", expected_versi: t.versi }),
     });
-  } catch (_) {}
+  } catch (err) {
+    showToast(err.message, "error");
+    return;
+  }
 
   showToast("Data diteruskan ke form Pemasangan Baru (PSB).");
   await navigateTo("psb");
@@ -1377,6 +1385,7 @@ function openUpdateTiketGangguanModal(id) {
   const bodyEl = document.getElementById("universalModalBody");
   bodyEl.innerHTML = `
     <form onsubmit="submitUpdateTiketGangguan(event, ${t.id})" class="psb-unified-form">
+      <input type="hidden" id="utgg-versi" value="${t.versi || ''}">
       <div class="mb-3">
         <label class="form-label">Status Penanganan</label>
         <select id="utgg-status" class="form-select">
@@ -1415,6 +1424,7 @@ async function submitUpdateTiketGangguan(e, id) {
       status: document.getElementById("utgg-status").value,
       teknisi_id: document.getElementById("utgg-teknisi-id").value || null,
       tindakan: document.getElementById("utgg-tindakan").value.trim(),
+      expected_versi: Number(document.getElementById("utgg-versi").value) || undefined,
     };
     const res = await apiFetch(`/api/tiket/gangguan/${id}`, {
       method: "PUT",
@@ -1425,6 +1435,10 @@ async function submitUpdateTiketGangguan(e, id) {
     await refreshTiketAll();
   } catch (err) {
     showToast(err.message, "error");
+    if (/diubah|Muat ulang/i.test(err.message)) {
+      universalModal.hide();
+      await refreshTiketAll();
+    }
   }
 }
 

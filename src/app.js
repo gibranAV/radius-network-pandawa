@@ -66,6 +66,7 @@ const monitoringRoutes = require("./routes/monitoring.routes");
 const { ensureTenantSchema } = require("./services/tenant.service");
 const operatorRoutes = require("./routes/operator.routes");
 const { ensureOperatorSchema } = require("./services/operator.service");
+const { ensureVersiSchema } = require("./services/versi.service");
 const portalRoutes = require("./routes/portal.routes");
 const { ensurePortalSchema } = require("./services/portal.service");
 const { ensurePaketSchema } = require("./services/paket.service");
@@ -167,6 +168,7 @@ async function startServer() {
     await ensureOltTables();
     await ensureHotspotTables();
     await ensureTiketTables();
+    await ensureVersiSchema();
     await ensureAuditLogTable();
     await require("./services/monitoring.service").ensureMonitoringSchema();
     await require("./services/crypto.service").migrasiKredensial(db);

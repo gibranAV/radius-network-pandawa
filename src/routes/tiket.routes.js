@@ -6,6 +6,7 @@ const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const { buatPembatasLaju } = require('../middlewares/rateLimit');
+const { pesanKonflik } = require('../services/versi.service');
 
 const router = express.Router();
 
@@ -383,6 +384,14 @@ router.put('/psb/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), a
   try {
     const id = Number(req.params.id);
     const tenantId = req.user.tenant_id;
+    const expectedVersi = Number(req.body.expected_versi);
+    if (!Number.isInteger(expectedVersi) || expectedVersi <= 0) {
+      return res.status(400).json({
+        ok: false,
+        conflict: true,
+        error: 'Versi data tidak valid. Muat ulang halaman lalu coba lagi.',
+      });
+    }
     const oldRes = await db.query('SELECT * FROM tiket_psb WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     if (oldRes.rows.length === 0) return res.status(404).json({ ok: false, error: 'Tiket PSB tidak ditemukan.' });
     const old = oldRes.rows[0];
@@ -423,7 +432,7 @@ router.put('/psb/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), a
         paket_id = $8, odp_id = $9, router_id = $10,
         req_ssid = $11, req_pass_wifi = $12, catatan_admin = $13,
         status = $14, pelanggan_id = $15, updated_at = NOW()
-       WHERE id = $16 AND tenant_id = $17 RETURNING *`,
+       WHERE id = $16 AND tenant_id = $17 AND versi = $18 RETURNING *`,
       [
         nama_calon,
         no_hp,
@@ -442,8 +451,13 @@ router.put('/psb/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), a
         pelanggan_id,
         id,
         tenantId,
+        expectedVersi,
       ]
     );
+
+    if (upd.rowCount === 0) {
+      return res.status(409).json({ ok: false, conflict: true, error: pesanKonflik("Tiket PSB") });
+    }
 
     res.json({ ok: true, message: 'Tiket PSB berhasil diperbarui.', data: upd.rows[0] });
   } catch (err) {
@@ -586,6 +600,14 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
   try {
     const id = Number(req.params.id);
     const tenantId = req.user.tenant_id;
+    const expectedVersi = Number(req.body.expected_versi);
+    if (!Number.isInteger(expectedVersi) || expectedVersi <= 0) {
+      return res.status(400).json({
+        ok: false,
+        conflict: true,
+        error: 'Versi data tidak valid. Muat ulang halaman lalu coba lagi.',
+      });
+    }
     const oldRes = await db.query('SELECT * FROM tiket_gangguan WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     if (oldRes.rows.length === 0) return res.status(404).json({ ok: false, error: 'Tiket gangguan tidak ditemukan.' });
     const old = oldRes.rows[0];
@@ -648,7 +670,7 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
         menit_penyelesaian = $11,
         sla_status = $12,
         updated_at = NOW()
-       WHERE id = $8 AND tenant_id = $9 RETURNING *`,
+       WHERE id = $8 AND tenant_id = $9 AND versi = $14 RETURNING *`,
       [
         kategori,
         prioritas,
@@ -663,8 +685,13 @@ router.put('/gangguan/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi
         menitPenyelesaian,
         slaStatus,
         teknisiId,
+        expectedVersi,
       ]
     );
+
+    if (upd.rowCount === 0) {
+      return res.status(409).json({ ok: false, conflict: true, error: pesanKonflik("Tiket gangguan") });
+    }
 
     // Catat riwayat progres bila ada perubahan berarti
     const bagianRiwayat = [];

@@ -10,6 +10,7 @@ const { pesanAman } = require('../middlewares/pesanError');
 const crypto = require('../services/crypto.service');
 const portal = require('../services/portal.service');
 const paketService = require('../services/paket.service');
+const { pesanKonflik } = require('../services/versi.service');
 
 // Kredensial pelanggan yang tersimpan terenkripsi dibuka di sini
 // sebelum dikirim ke frontend / dipakai untuk sinkron MikroTik.
@@ -455,6 +456,14 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
   try {
     const id = Number(req.params.id);
     const tenantId = req.user.tenant_id;
+    const expectedVersi = Number(req.body.expected_versi);
+    if (!Number.isInteger(expectedVersi) || expectedVersi <= 0) {
+      return res.status(400).json({
+        ok: false,
+        conflict: true,
+        error: 'Versi data tidak valid. Muat ulang halaman lalu coba lagi.',
+      });
+    }
 
     const oldRes = await db.query('SELECT * FROM pelanggan WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     if (oldRes.rows.length === 0) return res.status(404).json({ ok: false, error: 'Pelanggan tidak ditemukan.' });
@@ -525,7 +534,7 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         pppoe_user = $18, id_secret = $19, pppoe_pass = $20, password_secret = $21,
         tgl_pasang = $22, tgl_jatuh_tempo = $23, diskon = $24, redaman_opm = $25,
         status = $26, status_layanan = $27, updated_at = NOW()
-       WHERE id = $28 AND tenant_id = $29
+       WHERE id = $28 AND tenant_id = $29 AND versi = $30
        RETURNING *`,
       [
         router_id,
@@ -557,8 +566,13 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         status,
         id,
         tenantId,
+        expectedVersi,
       ]
     );
+
+    if (updated.rowCount === 0) {
+      return res.status(409).json({ ok: false, conflict: true, error: pesanKonflik("Data pelanggan") });
+    }
 
     const routerCfg = await getRouterConfigForPelanggan(tenantId, router_id);
 

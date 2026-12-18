@@ -324,6 +324,7 @@ function openUserForm(userData = null) {
 
     const pass = document.getElementById("us-pass").value;
     if (pass) payload.password = pass;
+    if (isEdit) payload.expected_versi = userData.versi;
 
     try {
       if (isEdit) {
@@ -343,6 +344,7 @@ function openUserForm(userData = null) {
       loadUsers();
     } catch (err) {
       showToast(err.message, "error");
+      if (/diubah|Muat ulang/i.test(err.message)) loadUsers();
     }
   };
 }

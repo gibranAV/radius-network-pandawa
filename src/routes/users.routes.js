@@ -4,6 +4,7 @@ const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { pesanAman } = require('../middlewares/pesanError');
 const paketService = require('../services/paket.service');
+const { pesanKonflik } = require('../services/versi.service');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('Super Admin'));
@@ -30,7 +31,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
 router.get('/', async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT id, kode_user, username, nama_lengkap, role, permissions, status, created_at
+      `SELECT id, kode_user, username, nama_lengkap, role, permissions, status, created_at, versi
        FROM users WHERE tenant_id = $1 ORDER BY id ASC`,
       [req.user.tenant_id]
     );
@@ -84,6 +85,14 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const userId = Number(req.params.id);
+    const expectedVersi = Number(req.body.expected_versi);
+    if (!Number.isInteger(expectedVersi) || expectedVersi <= 0) {
+      return res.status(400).json({
+        ok: false,
+        conflict: true,
+        error: 'Versi data tidak valid. Muat ulang halaman lalu coba lagi.',
+      });
+    }
     const { nama_lengkap, nama, username, password, role, permissions, status } = req.body;
 
     const existing = await db.query('SELECT * FROM users WHERE id = $1 AND tenant_id = $2', [userId, req.user.tenant_id]);
@@ -108,9 +117,9 @@ router.put('/:id', async (req, res) => {
 
     const finalNama = (nama_lengkap || nama) ? String(nama_lengkap || nama).trim() : old.nama_lengkap;
 
-    await db.query(
+    const upd = await db.query(
       `UPDATE users SET username = $1, nama_lengkap = $2, password_hash = $3, role = $4, permissions = $5, status = $6
-       WHERE id = $7 AND tenant_id = $8`,
+       WHERE id = $7 AND tenant_id = $8 AND versi = $9`,
       [
         username ? String(username).trim().toLowerCase() : old.username,
         finalNama,
@@ -120,8 +129,13 @@ router.put('/:id', async (req, res) => {
         status ? String(status).trim() : old.status,
         userId,
         req.user.tenant_id,
+        expectedVersi,
       ]
     );
+
+    if (upd.rowCount === 0) {
+      return res.status(409).json({ ok: false, conflict: true, error: pesanKonflik("Data user") });
+    }
 
     res.json({ ok: true, message: 'Data user berhasil diperbarui.' });
   } catch (err) {
