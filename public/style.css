@@ -4176,3 +4176,55 @@ html[data-theme="dark"] .modal-content .bg-body-secondary {
     font-size: 1.6rem;
   }
 }
+
+/* =========================================================
+   MODAL TAGIHAN & PEMBAYARAN LANGGANAN ISP
+   ========================================================= */
+.isp-ringkas {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+
+.sub-stat {
+  height: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  padding: 0.55rem 0.75rem;
+}
+
+.sub-stat-label {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sub-stat-value {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.isp-form-tagihan {
+  background: var(--bg-input);
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  padding: 0.75rem;
+}
+
+.isp-tabel-tagihan {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.isp-bayar-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  padding: 0.75rem;
+}
