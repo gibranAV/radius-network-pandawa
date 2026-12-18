@@ -118,6 +118,7 @@ async function muatPengaturanTenant() {
     _brandingCache = res.data || brandingDefault();
     isiFormPengaturan(_brandingCache);
     renderLanggananIsp(res.langganan);
+    renderPemakaianIsp(res.paket, res.pemakaian);
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -165,6 +166,21 @@ function renderLanggananIsp(lg) {
         : "bg-primary-soft text-primary"
     }`;
   }
+}
+
+function renderPemakaianIsp(paket, pakai) {
+  const el = document.getElementById("set-langganan-pemakaian");
+  if (!el) return;
+  if (!paket || !pakai) {
+    el.textContent = "";
+    return;
+  }
+  const f = (n) => (Number(n) > 0 ? Number(n).toLocaleString("id-ID") : "∞");
+  el.textContent =
+    `Pemakaian: ${pakai.pelanggan}/${f(paket.batas_pelanggan)} pelanggan • ` +
+    `${pakai.user}/${f(paket.batas_user)} user • ` +
+    `${pakai.router}/${f(paket.batas_router)} router • ` +
+    `${pakai.olt}/${f(paket.batas_olt)} OLT`;
 }
 
 function bacaFileLogo(file) {

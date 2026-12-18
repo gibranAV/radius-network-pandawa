@@ -11,6 +11,7 @@ const db = require("../config/db");
 const logger = require("../config/logger");
 const { KUNCI_MENU } = require("../middlewares/permission");
 const { slugKodeIsp } = require("./tenant.service");
+const paketService = require("./paket.service");
 
 const ALL_MENUS = KUNCI_MENU.join(",");
 
@@ -180,7 +181,7 @@ async function daftarTenant() {
   const res = await db.query(
     `SELECT t.id, t.kode_isp, t.nama_isp, t.email, t.no_wa_cs, t.paket,
             t.status_langganan, t.mulai_langganan, t.akhir_langganan,
-            t.harga_langganan, t.is_active, t.created_at,
+            t.harga_langganan, t.paket_id, t.is_active, t.created_at,
             (SELECT COUNT(*)::int FROM users u WHERE u.tenant_id = t.id) AS jumlah_user,
             (SELECT COUNT(*)::int FROM pelanggan p WHERE p.tenant_id = t.id) AS jumlah_pelanggan,
             (SELECT u.username FROM users u WHERE u.tenant_id = t.id ORDER BY u.id ASC LIMIT 1) AS admin_username,
@@ -197,9 +198,20 @@ async function buatTenant(payload = {}) {
   const namaIsp = String(payload.nama_isp || "").trim();
   const email = String(payload.email || "").trim().toLowerCase();
   const noHp = String(payload.no_hp || "").trim();
-  const paket = String(payload.paket || "Basic").trim() || "Basic";
+  const paketInput = String(payload.paket || "basic").trim();
+  const daftarPaket = await paketService.daftarPaket().catch(() => []);
+  const paketRow =
+    daftarPaket.find(
+      (p) =>
+        p.kode.toLowerCase() === paketInput.toLowerCase() ||
+        p.nama.toLowerCase() === paketInput.toLowerCase()
+    ) ||
+    daftarPaket.find((p) => p.kode === "basic") ||
+    null;
+  const paket = paketRow ? paketRow.nama : paketInput || "Basic";
+  const paketId = paketRow ? paketRow.id : null;
   const bulan = Math.min(36, Math.max(1, parseInt(payload.bulan, 10) || 1));
-  const harga = Math.max(0, Number(payload.harga_langganan || 0));
+  const harga = Math.max(0, Number(payload.harga_langganan || paketRow?.harga || 0));
 
   if (!namaIsp) throw new Error("Nama ISP wajib diisi.");
   if (!validasiEmail(email)) throw new Error("Email tidak valid.");
@@ -226,11 +238,11 @@ async function buatTenant(payload = {}) {
     const tenantRes = await client.query(
       `INSERT INTO tenants
          (kode_isp, nama_isp, email, no_wa_cs, paket, status_langganan,
-          mulai_langganan, akhir_langganan, is_active, harga_langganan)
+          mulai_langganan, akhir_langganan, is_active, harga_langganan, paket_id)
        VALUES ($1, $2, $3, $4, $5, 'Aktif', CURRENT_DATE,
-               CURRENT_DATE + ($6::int || ' month')::interval, TRUE, $7)
+               CURRENT_DATE + ($6::int || ' month')::interval, TRUE, $7, $8)
        RETURNING *`,
-      [kodeIsp, namaIsp, email, noHp, paket, bulan, harga]
+      [kodeIsp, namaIsp, email, noHp, paket, bulan, harga, paketId]
     );
     const tenant = tenantRes.rows[0];
 
@@ -261,6 +273,20 @@ async function buatTenant(payload = {}) {
 async function ubahTenant(id, payload = {}) {
   await ensureOperatorSchema();
   const tenantId = Number(id);
+
+  let paketId = null;
+  let paketNama = payload.paket ? String(payload.paket).trim() : null;
+  let hargaPaket = null;
+  if (payload.paket_id) {
+    const list = await paketService.daftarPaket().catch(() => []);
+    const p = list.find((x) => Number(x.id) === Number(payload.paket_id));
+    if (p) {
+      paketId = p.id;
+      paketNama = p.nama;
+      hargaPaket = Number(p.harga || 0);
+    }
+  }
+
   const res = await db.query(
     `UPDATE tenants
         SET paket = COALESCE($1, paket),
@@ -268,17 +294,22 @@ async function ubahTenant(id, payload = {}) {
             akhir_langganan = COALESCE($3::date, akhir_langganan),
             email = COALESCE($4, email),
             no_wa_cs = COALESCE($5, no_wa_cs),
-            is_active = COALESCE($6, is_active)
+            is_active = COALESCE($6, is_active),
+            paket_id = COALESCE($8, paket_id),
+            harga_langganan = COALESCE($9, harga_langganan)
       WHERE id = $7
-      RETURNING id, kode_isp, nama_isp, paket, status_langganan, akhir_langganan, is_active`,
+      RETURNING id, kode_isp, nama_isp, paket, paket_id, harga_langganan,
+                status_langganan, akhir_langganan, is_active`,
     [
-      payload.paket ? String(payload.paket).trim() : null,
+      paketNama,
       payload.status_langganan ? String(payload.status_langganan).trim() : null,
       payload.akhir_langganan || null,
       payload.email ? String(payload.email).trim().toLowerCase() : null,
       payload.no_hp ? String(payload.no_hp).trim() : null,
       typeof payload.is_active === "boolean" ? payload.is_active : null,
       tenantId,
+      paketId,
+      hargaPaket,
     ]
   );
   if (res.rows.length === 0) throw new Error("Tenant tidak ditemukan.");

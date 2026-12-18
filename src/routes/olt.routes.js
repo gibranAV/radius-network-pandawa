@@ -6,6 +6,7 @@ const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 const oltSvc = require("../services/oltGateway.service");
 const crypto = require("../services/crypto.service");
+const paketService = require("../services/paket.service");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -69,6 +70,7 @@ router.get("/", async (req, res) => {
 router.post("/", requireRole("Super Admin", "Admin Billing", "Teknisi"), async (req, res) => {
   try {
     const tenantId = req.user.tenant_id;
+    await paketService.cekKuota(tenantId, "olt", req.user);
     const nama_olt = String(req.body.nama_olt || "").trim();
     const vendor = String(req.body.vendor || "VSOL").trim().toUpperCase();
     const model = String(req.body.model || "").trim();

@@ -9,6 +9,7 @@ const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const crypto = require('../services/crypto.service');
 const portal = require('../services/portal.service');
+const paketService = require('../services/paket.service');
 
 // Kredensial pelanggan yang tersimpan terenkripsi dibuka di sini
 // sebelum dikirim ke frontend / dipakai untuk sinkron MikroTik.
@@ -298,6 +299,7 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
   try {
     await ensureBillingSchema();
     const tenantId = req.user.tenant_id;
+    await paketService.cekKuota(tenantId, 'pelanggan', req.user);
     const nama_ktp = String(req.body.nama_pelanggan || req.body.nama_ktp || '').trim().toUpperCase();
     const no_hp = String(req.body.no_hp || '').trim();
     const alamat = String(req.body.alamat || req.body.alamat_jalan || '').trim();

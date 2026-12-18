@@ -36,8 +36,15 @@ function canAccessPage(page) {
   if (!currentUser) return false;
   // Halaman platform hanya untuk Operator, bukan sekadar Super Admin tenant.
   if (page === "kelola-isp") return !!currentUser.is_operator;
-  if (currentUser.role === "Super Admin") return true;
+  if (currentUser.is_operator) return true;
+
   const reqPerm = PAGE_TO_PERMISSION[page];
+
+  // Fitur harus termasuk paket langganan tenant.
+  const fitur = Array.isArray(currentUser.fitur_paket) ? currentUser.fitur_paket : [];
+  if (reqPerm && fitur.length > 0 && !fitur.includes("semua") && !fitur.includes(reqPerm)) return false;
+
+  if (currentUser.role === "Super Admin") return true;
   if (!reqPerm) return true;
   const userPerms = Array.isArray(currentUser.permissions)
     ? currentUser.permissions

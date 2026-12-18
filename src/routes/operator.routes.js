@@ -5,9 +5,19 @@ const { requireAuth } = require("../middlewares/auth");
 const { requireOperator } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
 const operator = require("../services/operator.service");
+const paketService = require("../services/paket.service");
 
 const router = express.Router();
 router.use(requireAuth, requireOperator);
+
+// GET /api/operator/paket - Daftar paket langganan yang tersedia
+router.get("/paket", async (req, res) => {
+  try {
+    res.json({ ok: true, data: await paketService.daftarPaket() });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: pesanAman(err) });
+  }
+});
 
 // GET /api/operator/tenants - Daftar seluruh ISP
 router.get("/tenants", async (req, res) => {

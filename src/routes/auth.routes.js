@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { getBranding } = require('../services/tenant.service');
+const paketService = require('../services/paket.service');
 const { requireAuth, JWT_SECRET } = require('../middlewares/auth');
 const { pesanAman } = require('../middlewares/pesanError');
 
@@ -244,6 +245,9 @@ router.get('/me', requireAuth, async (req, res) => {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const paketInfo = await paketService.getPaketTenant(u.tenant_id).catch(() => null);
+    const fiturPaket = paketInfo ? paketService.fiturDariPaket(paketInfo) : [];
+
     res.json({
       ok: true,
       user: {
@@ -260,6 +264,8 @@ router.get('/me', requireAuth, async (req, res) => {
         must_change_password: !!u.must_change_password,
         status_langganan: u.status_langganan,
         akhir_langganan: u.akhir_langganan,
+        paket: paketInfo ? { id: paketInfo.id, kode: paketInfo.kode, nama: paketInfo.nama } : null,
+        fitur_paket: fiturPaket,
       },
       branding: await getBranding(u.tenant_id).catch(() => null),
     });

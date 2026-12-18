@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { pesanAman } = require('../middlewares/pesanError');
+const paketService = require('../services/paket.service');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('Super Admin'));
@@ -41,6 +42,7 @@ router.get('/', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
+    await paketService.cekKuota(req.user.tenant_id, 'user', req.user);
     const username = String(req.body.username || '').trim().toLowerCase();
     const password = String(req.body.password || '').trim();
     const nama_lengkap = String(req.body.nama_lengkap || req.body.nama || '').trim();

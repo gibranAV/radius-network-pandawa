@@ -62,14 +62,16 @@ function requirePermission(...menuKunci) {
         return res.status(401).json({ ok: false, error: "Sesi berakhir atau belum login." });
       }
 
-      // Super Admin selalu lolos
-      if (req.user.role === "Super Admin") return next();
-
       // Bila tidak ada menu yang diminta, cukup lolos autentikasi
       if (dibutuhkan.length === 0) return next();
 
       const hasil = await db.query(
-        "SELECT permissions, status FROM users WHERE id = $1 LIMIT 1",
+        `SELECT u.permissions, u.status, u.is_operator,
+                COALESCE(pk.fitur, '') AS fitur_paket
+           FROM users u
+           LEFT JOIN tenants t ON t.id = u.tenant_id
+           LEFT JOIN paket_langganan pk ON pk.id = t.paket_id
+          WHERE u.id = $1 LIMIT 1`,
         [req.user.id]
       );
 
@@ -77,11 +79,15 @@ function requirePermission(...menuKunci) {
         return res.status(401).json({ ok: false, error: "Akun tidak ditemukan." });
       }
 
-      if (String(hasil.rows[0].status || "").toLowerCase() !== "aktif") {
+      const baris = hasil.rows[0];
+      if (String(baris.status || "").toLowerCase() !== "aktif") {
         return res.status(403).json({ ok: false, error: "Akun Anda berstatus nonaktif." });
       }
 
-      const dimiliki = String(hasil.rows[0].permissions || "")
+      // Operator Platform (pemilik aplikasi) selalu lolos.
+      if (baris.is_operator) return next();
+
+      const dimiliki = String(baris.permissions || "")
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
@@ -92,6 +98,20 @@ function requirePermission(...menuKunci) {
         return res.status(403).json({
           ok: false,
           error: `Akses ditolak. Anda tidak memiliki izin untuk menu: ${label}.`,
+        });
+      }
+
+      // Fitur juga harus termasuk dalam paket langganan tenant.
+      const fitur = String(baris.fitur_paket || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const semuaFitur = fitur.length === 0 || fitur.includes("semua");
+      const cocokPaket = dibutuhkan.some((k) => semuaFitur || fitur.includes(k));
+      if (!cocokPaket) {
+        return res.status(403).json({
+          ok: false,
+          error: "Fitur ini tidak termasuk dalam paket langganan Anda. Hubungi operator untuk upgrade.",
         });
       }
 

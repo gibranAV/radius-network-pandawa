@@ -68,6 +68,7 @@ const operatorRoutes = require("./routes/operator.routes");
 const { ensureOperatorSchema } = require("./services/operator.service");
 const portalRoutes = require("./routes/portal.routes");
 const { ensurePortalSchema } = require("./services/portal.service");
+const { ensurePaketSchema } = require("./services/paket.service");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -151,6 +152,7 @@ async function startServer() {
     await ensureDefaultSuperAdmin();
     await ensureTenantSchema();
     await ensureOperatorSchema();
+    await ensurePaketSchema();
     await ensurePortalSchema();
     await ensureBillingSchema();
     await ensurePrimaryRouterSeed(1);

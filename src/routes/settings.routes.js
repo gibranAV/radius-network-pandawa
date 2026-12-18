@@ -4,6 +4,7 @@ const db = require("../config/db");
 const { requireAuth, requireRole } = require("../middlewares/auth");
 const { pesanAman } = require("../middlewares/pesanError");
 const { getBranding, updateTenantBranding } = require("../services/tenant.service");
+const paketService = require("../services/paket.service");
 const waGateway = require("../services/waGateway.service");
 const backupSvc = require("../services/backup.service");
 
@@ -30,7 +31,13 @@ router.get("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
         [tenantId]
       )
       .catch(() => ({ rows: [] }));
-    res.json({ ok: true, data: branding, langganan: lg.rows[0] || null });
+
+    const [paketInfo, pemakaian] = await Promise.all([
+      paketService.getPaketTenant(tenantId).catch(() => null),
+      paketService.hitungPemakaian(tenantId).catch(() => null),
+    ]);
+
+    res.json({ ok: true, data: branding, langganan: lg.rows[0] || null, paket: paketInfo, pemakaian });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

@@ -2,6 +2,7 @@
 // Halaman Operator Platform: kelola tenant (ISP) & langganannya.
 
 let allIsp = [];
+let allPaketIsp = [];
 let _kredensialTerakhir = null;
 
 function escIsp(str) {
@@ -45,7 +46,47 @@ function statusIsp(t) {
 }
 
 async function initKelolaIspPage() {
-  await muatKelolaIsp();
+  await Promise.all([muatPaketIsp(), muatKelolaIsp()]);
+}
+
+async function muatPaketIsp() {
+  try {
+    const res = await apiFetch("/api/operator/paket");
+    allPaketIsp = Array.isArray(res.data) ? res.data : [];
+  } catch (_) {
+    allPaketIsp = [];
+  }
+}
+
+function opsiPaketIsp(selected) {
+  const list = allPaketIsp || [];
+  if (!list.length) {
+    return `<option value="basic">Basic</option><option value="standard">Standard</option><option value="premium">Premium</option>`;
+  }
+  return list
+    .map(
+      (p) =>
+        `<option value="${escIsp(p.kode)}" data-harga="${Number(p.harga || 0)}" ${
+          String(selected || "").toLowerCase() === String(p.kode).toLowerCase() ? "selected" : ""
+        }>${escIsp(p.nama)}</option>`
+    )
+    .join("");
+}
+
+function onPaketIspChange() {
+  const sel = document.getElementById("isp-paket");
+  const opt = sel?.selectedOptions?.[0];
+  if (!sel || !opt) return;
+
+  const hargaEl = document.getElementById("isp-harga");
+  if (hargaEl) hargaEl.value = Number(opt.dataset.harga || 0);
+
+  const hint = document.getElementById("isp-paket-hint");
+  const p = allPaketIsp.find((x) => String(x.kode) === String(sel.value));
+  if (hint && p) {
+    const f = (n) => (Number(n) > 0 ? Number(n) : "∞");
+    hint.textContent = `Maks ${f(p.batas_pelanggan)} pelanggan • ${f(p.batas_user)} user • ${f(p.batas_router)} router • ${f(p.batas_olt)} OLT`;
+  }
 }
 
 async function muatKelolaIsp() {
@@ -224,11 +265,10 @@ function bukaFormIspBaru() {
           </div>
           <div class="col-6 col-md-3">
             <label class="form-label">Paket</label>
-            <select id="isp-paket" class="form-select">
-              <option value="Basic">Basic</option>
-              <option value="Standard">Standard</option>
-              <option value="Premium">Premium</option>
+            <select id="isp-paket" class="form-select" onchange="onPaketIspChange()">
+              ${opsiPaketIsp("basic")}
             </select>
+            <small class="text-muted-custom d-block mt-1" id="isp-paket-hint"></small>
           </div>
           <div class="col-6 col-md-3">
             <label class="form-label">Masa Aktif (bulan)</label>
@@ -266,6 +306,8 @@ function bukaFormIspBaru() {
         </div>
       </form>
     </div>`;
+
+  onPaketIspChange();
 }
 
 async function simpanIspBaru(e) {
@@ -399,7 +441,15 @@ function renderModalTagihan(id, res) {
           Masa aktif s.d. <strong>${tglIsp(t.akhir_langganan)}</strong>
         </div>
       </div>
-      <span class="badge ${statusKelas[t.status_langganan] || "bg-subtle text-muted-custom"}">${escIsp(t.status_langganan || "-")}</span>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge ${statusKelas[t.status_langganan] || "bg-subtle text-muted-custom"}">${escIsp(t.status_langganan || "-")}</span>
+        <select id="ubah-paket-isp" class="form-select form-select-sm" style="max-width: 170px;" aria-label="Paket langganan">
+          ${opsiPaketIsp(t.paket)}
+        </select>
+        <button type="button" class="btn btn-sm btn-subtle" onclick="simpanPaketIsp(${id})">
+          <i class="bi bi-check2"></i>
+        </button>
+      </div>
     </div>
 
     <form class="row g-2 align-items-end mb-3" onsubmit="event.preventDefault(); buatInvoiceIsp(${id}, false);">
@@ -548,6 +598,22 @@ async function batalInvoiceIsp(tenantId, invId) {
     });
     showToast("Tagihan dibatalkan.");
     await muatModalTagihan(tenantId);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function simpanPaketIsp(id) {
+  const paket_id = document.getElementById("ubah-paket-isp")?.value || null;
+  if (!paket_id) return;
+  try {
+    await apiFetch(`/api/operator/tenants/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ paket_id }),
+    });
+    showToast("Paket ISP diperbarui.");
+    await muatModalTagihan(id);
+    await muatKelolaIsp();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -707,3 +773,5 @@ window.bayarInvoiceIsp = bayarInvoiceIsp;
 window.batalInvoiceIsp = batalInvoiceIsp;
 window.bukaHapusIsp = bukaHapusIsp;
 window.konfirmasiHapusIsp = konfirmasiHapusIsp;
+window.onPaketIspChange = onPaketIspChange;
+window.simpanPaketIsp = simpanPaketIsp;

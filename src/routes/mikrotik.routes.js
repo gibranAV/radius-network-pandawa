@@ -5,6 +5,7 @@ const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const crypto = require('../services/crypto.service');
+const paketService = require('../services/paket.service');
 
 const router = express.Router();
 
@@ -47,6 +48,7 @@ router.get('/routers', requireAuth, requirePermission('sec-mikrotik', 'sec-dashb
 
 router.post('/routers', requireAuth, requirePermission('sec-mikrotik'), requireRole('Super Admin'), async (req, res) => {
   try {
+    await paketService.cekKuota(req.user.tenant_id, 'router', req.user);
     const { nama_router, host_url, api_user, api_pass, isolir_profile, is_primary, sync_enabled } = req.body;
     const hostClean = mt.normalisasiUrlRestMikrotik(host_url);
     const userClean = String(api_user || '').trim();
