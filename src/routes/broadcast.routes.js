@@ -111,7 +111,7 @@ router.get("/status", async (req, res) => {
   try {
     const tenantId = req.user.tenant_id;
     const settings = await waGateway.getWaSettings(tenantId);
-    const device = waGateway.getDeviceStatus();
+    const device = waGateway.getDeviceStatus(tenantId);
     const qStats = await db.query(
       `SELECT
         COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
@@ -200,7 +200,7 @@ router.post("/settings", requireRole("Super Admin"), async (req, res) => {
     );
 
     if (String(provider).toUpperCase() === "LINKED_DEVICE") {
-      waGateway.connectLinkedDevice().catch(() => {});
+      waGateway.connectLinkedDevice(tenantId).catch(() => {});
     }
 
     const updated = await waGateway.getWaSettings(tenantId);
@@ -264,7 +264,7 @@ router.get("/reminder/statistik", async (req, res) => {
 // POST Hubungkan Linked Device (Generate QR)
 router.post("/device/connect", requireRole("Super Admin"), async (req, res) => {
   try {
-    const state = await waGateway.connectLinkedDevice();
+    const state = await waGateway.connectLinkedDevice(req.user.tenant_id);
     res.json({ ok: true, device: state });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });
@@ -274,7 +274,7 @@ router.post("/device/connect", requireRole("Super Admin"), async (req, res) => {
 // POST Putuskan Perangkat (Logout Baileys)
 router.post("/device/logout", requireRole("Super Admin"), async (req, res) => {
   try {
-    const state = await waGateway.logoutLinkedDevice();
+    const state = await waGateway.logoutLinkedDevice(req.user.tenant_id);
     res.json({ ok: true, message: "Perangkat WhatsApp berhasil diputuskan.", device: state });
   } catch (err) {
     res.status(500).json({ ok: false, message: pesanAman(err) });

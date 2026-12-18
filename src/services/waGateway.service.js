@@ -77,18 +77,37 @@ const DEFAULT_TEMPLATES = [
   },
 ];
 
-// State runtime Baileys & Worker
-let waSock = null;
-let waState = {
-  status: "DISCONNECTED", // DISCONNECTED | CONNECTING | QR_READY | CONNECTED
-  qrDataUrl: "",
-  phoneNumber: "",
-  pushName: "",
-  lastError: "",
-};
-let isStartingSocket = false;
+// State runtime Baileys & Worker.
+// Sesi Linked Device disimpan PER TENANT agar setiap ISP bisa menautkan
+// nomor WhatsApp-nya sendiri tanpa saling menimpa.
+const sesiWa = new Map(); // tenantId -> { sock, state, starting, authDir }
 let isWorkerRunning = false;
 let workerTimer = null;
+
+function stateDefaultWa() {
+  return {
+    status: "DISCONNECTED", // DISCONNECTED | CONNECTING | QR_READY | CONNECTED
+    qrDataUrl: "",
+    phoneNumber: "",
+    pushName: "",
+    lastError: "",
+  };
+}
+
+// Tenant 1 tetap memakai folder lama agar sesi yang sudah tertaut tidak
+// perlu scan QR ulang; tenant lain memakai subfolder sendiri.
+function authDirTenant(tenantId) {
+  const id = Number(tenantId) || 1;
+  return id === 1 ? AUTH_DIR : path.join(AUTH_DIR, `tenant-${id}`);
+}
+
+function sesiWaTenant(tenantId) {
+  const id = Number(tenantId) || 1;
+  if (!sesiWa.has(id)) {
+    sesiWa.set(id, { sock: null, state: stateDefaultWa(), starting: false, authDir: authDirTenant(id) });
+  }
+  return sesiWa.get(id);
+}
 
 function formatPhoneIndo(hp) {
   let digits = String(hp || "").replace(/\D/g, "");
@@ -229,10 +248,21 @@ async function ensureBroadcastTablesAndSeed() {
     await resetDefaultTemplates(1);
   }
 
-  // Jika mode aktif adalah LINKED_DEVICE dan sesi sudah tersimpan, otomatis sambungkan kembali
-  const cfg = await getWaSettings(WA_SESSION_TENANT_ID);
-  if (cfg.provider === "LINKED_DEVICE" && fs.existsSync(AUTH_DIR)) {
-    connectLinkedDevice().catch((err) => console.error("[WA Auto-Connect]:", err.message));
+  // Sambungkan ulang sesi Linked Device yang sudah pernah ditautkan, per tenant.
+  try {
+    const daftarSesi = await db.query(
+      "SELECT tenant_id FROM wa_settings WHERE UPPER(provider) = 'LINKED_DEVICE'"
+    );
+    for (const baris of daftarSesi.rows) {
+      const tid = Number(baris.tenant_id) || 1;
+      if (fs.existsSync(authDirTenant(tid))) {
+        connectLinkedDevice(tid).catch((err) =>
+          console.error(`[WA Auto-Connect tenant ${tid}]:`, err.message)
+        );
+      }
+    }
+  } catch (err) {
+    console.error("[WA Auto-Connect]:", err.message);
   }
 
   startQueueWorker();
@@ -302,22 +332,25 @@ async function getWaSettings(tenantId = 1) {
 }
 
 // ================= 2. DRIVER LINKED DEVICE (BAILEYS) =================
-async function connectLinkedDevice() {
-  if (isStartingSocket) return waState;
-  if (waSock && waState.status === "CONNECTED") return waState;
+async function connectLinkedDevice(tenantId = WA_SESSION_TENANT_ID) {
+  const id = Number(tenantId) || 1;
+  const s = sesiWaTenant(id);
 
-  isStartingSocket = true;
-  waState.status = "CONNECTING";
-  waState.lastError = "";
+  if (s.starting) return s.state;
+  if (s.sock && s.state.status === "CONNECTED") return s.state;
+
+  s.starting = true;
+  s.state.status = "CONNECTING";
+  s.state.lastError = "";
 
   try {
-    if (!fs.existsSync(AUTH_DIR)) {
-      fs.mkdirSync(AUTH_DIR, { recursive: true });
+    if (!fs.existsSync(s.authDir)) {
+      fs.mkdirSync(s.authDir, { recursive: true });
     }
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state, saveCreds } = await useMultiFileAuthState(s.authDir);
     const { version } = await fetchLatestBaileysVersion();
 
-    waSock = makeWASocket({
+    const sock = makeWASocket({
       version,
       auth: state,
       logger: pino({ level: "silent" }),
@@ -325,85 +358,81 @@ async function connectLinkedDevice() {
       browser: ["Pandawa Network NOC", "Chrome", "124.0.0"],
       syncFullHistory: false,
     });
+    s.sock = sock;
 
-    waSock.ev.on("creds.update", saveCreds);
+    sock.ev.on("creds.update", saveCreds);
 
-    waSock.ev.on("connection.update", async (update) => {
+    sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
         try {
-          waState.qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
-          waState.status = "QR_READY";
+          s.state.qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+          s.state.status = "QR_READY";
         } catch (e) {
-          waState.lastError = "Gagal merender QR Code: " + e.message;
+          s.state.lastError = "Gagal merender QR Code: " + e.message;
         }
       }
 
       if (connection === "open") {
-        const rawId = waSock?.user?.id || "";
-        waState.status = "CONNECTED";
-        waState.qrDataUrl = "";
-        waState.phoneNumber = rawId.split(":")[0].split("@")[0];
-        waState.pushName = waSock?.user?.name || "Admin Pandawa";
-        waState.lastError = "";
-        console.log(`[WA Linked Device] Terhubung sebagai ${waState.pushName} (${waState.phoneNumber})`);
+        const rawId = sock?.user?.id || "";
+        s.state.status = "CONNECTED";
+        s.state.qrDataUrl = "";
+        s.state.phoneNumber = rawId.split(":")[0].split("@")[0];
+        s.state.pushName = sock?.user?.name || "Admin";
+        s.state.lastError = "";
+        console.log(`[WA tenant ${id}] Terhubung sebagai ${s.state.pushName} (${s.state.phoneNumber})`);
       }
 
       if (connection === "close") {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-        waState.status = "DISCONNECTED";
-        waState.qrDataUrl = "";
-        waSock = null;
+        s.state.status = "DISCONNECTED";
+        s.state.qrDataUrl = "";
+        s.sock = null;
 
         if (!shouldReconnect) {
-          console.log("[WA Linked Device] Perangkat di-logout dari HP. Menghapus sesi lokal...");
-          fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-          waState.phoneNumber = "";
-          waState.pushName = "";
+          console.log(`[WA tenant ${id}] Perangkat di-logout dari HP. Menghapus sesi lokal...`);
+          fs.rmSync(s.authDir, { recursive: true, force: true });
+          s.state.phoneNumber = "";
+          s.state.pushName = "";
         } else {
-          const cfg = await getWaSettings(WA_SESSION_TENANT_ID).catch(() => ({ provider: "LINKED_DEVICE" }));
+          const cfg = await getWaSettings(id).catch(() => ({ provider: "LINKED_DEVICE" }));
           if (cfg.provider === "LINKED_DEVICE") {
-            setTimeout(() => connectLinkedDevice().catch(() => {}), 4000);
+            setTimeout(() => connectLinkedDevice(id).catch(() => {}), 4000);
           }
         }
       }
     });
   } catch (err) {
-    waState.status = "DISCONNECTED";
-    waState.lastError = err.message;
+    s.state.status = "DISCONNECTED";
+    s.state.lastError = err.message;
   } finally {
-    isStartingSocket = false;
+    s.starting = false;
   }
 
-  return waState;
+  return s.state;
 }
 
-async function logoutLinkedDevice() {
+async function logoutLinkedDevice(tenantId = WA_SESSION_TENANT_ID) {
+  const s = sesiWaTenant(tenantId);
   try {
-    if (waSock) {
-      await waSock.logout().catch(() => {});
-      waSock.end?.();
-      waSock = null;
+    if (s.sock) {
+      await s.sock.logout().catch(() => {});
+      s.sock.end?.();
+      s.sock = null;
     }
   } catch (_) {}
 
-  if (fs.existsSync(AUTH_DIR)) {
-    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+  if (fs.existsSync(s.authDir)) {
+    fs.rmSync(s.authDir, { recursive: true, force: true });
   }
-  waState = {
-    status: "DISCONNECTED",
-    qrDataUrl: "",
-    phoneNumber: "",
-    pushName: "",
-    lastError: "",
-  };
-  return waState;
+  s.state = stateDefaultWa();
+  return s.state;
 }
 
-function getDeviceStatus() {
-  return { ...waState };
+function getDeviceStatus(tenantId = WA_SESSION_TENANT_ID) {
+  return { ...sesiWaTenant(tenantId).state };
 }
 
 // ================= 3. PENGIRIMAN MULTI-PROVIDER =================
@@ -415,16 +444,12 @@ async function dispatchSingleMessage(noHpRaw, pesan, tenantId = 1) {
   const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
 
   if (provider === "LINKED_DEVICE") {
-    if (Number(tenantId) !== WA_SESSION_TENANT_ID) {
-      throw new Error(
-        "Perangkat WA tertaut hanya milik tenant pemilik sesi. Gunakan provider Fonnte/Wablas untuk tenant ini."
-      );
-    }
-    if (!waSock || waState.status !== "CONNECTED") {
+    const s = sesiWaTenant(tenantId);
+    if (!s.sock || s.state.status !== "CONNECTED") {
       throw new Error("Perangkat WA belum tertaut (Disconnected). Silakan scan QR di menu Pengaturan Gateway.");
     }
     const jid = `${phone}@s.whatsapp.net`;
-    await waSock.sendMessage(jid, { text: String(pesan) });
+    await s.sock.sendMessage(jid, { text: String(pesan) });
     return { ok: true, provider: "LINKED_DEVICE" };
   }
 
@@ -529,7 +554,7 @@ async function processNextQueueItem() {
 
       if (provider === "MANUAL_WAME") {
         nextDelayMs = 10000;
-      } else if (provider === "LINKED_DEVICE" && waState.status !== "CONNECTED") {
+      } else if (provider === "LINKED_DEVICE" && sesiWaTenant(job.tenant_id).state.status !== "CONNECTED") {
         nextDelayMs = 6000;
       } else {
         try {
