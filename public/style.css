@@ -1097,8 +1097,8 @@ body {
 
 /* 7. Tombol Utilitas Topbar & Hero Banner */
 .btn-icon-surface {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 11px;
   background: var(--bg-subtle);
   color: var(--text-main);
@@ -1822,7 +1822,6 @@ body {
     gap: 0.5rem;
   }
   .btn-close-inline {
-    height: 30px;
     padding: 0 0.65rem;
     font-size: 0.74rem;
   }
@@ -2873,7 +2872,7 @@ select option {
     flex: 1 1 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    height: 36px !important;
+    height: 34px !important;
     padding: 0 0.6rem !important;
     font-size: 0.78rem !important;
     justify-content: center !important;
@@ -2885,7 +2884,7 @@ select option {
     flex: 1 1 calc(50% - 0.25rem) !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    height: 36px !important;
+    height: 34px !important;
     padding: 0 0.6rem !important;
     font-size: 0.78rem !important;
     justify-content: center !important;
