@@ -316,14 +316,84 @@ function analisisWarnaLogo(logoUrl) {
   }
 }
 
+// ================= KODE ISP UNTUK BRANDING LOGIN =================
+// ISP dikenali dari ?isp=KODE atau pilihan terakhir yang disimpan di browser.
+function kodeIspTerpilih() {
+  try {
+    return (
+      new URLSearchParams(window.location.search).get("isp") ||
+      localStorage.getItem("pandawa_isp_kode") ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+  } catch (_) {
+    return "";
+  }
+}
+
+function updateLabelKodeIsp() {
+  const kode = kodeIspTerpilih();
+  const label = document.getElementById("label-kode-isp");
+  if (label) label.textContent = kode ? `ISP: ${kode} • ganti` : "Masuk sebagai ISP lain";
+}
+
+function toggleKodeIsp() {
+  const box = document.getElementById("box-kode-isp");
+  if (!box) return;
+  box.classList.toggle("d-none");
+  if (!box.classList.contains("d-none")) {
+    const input = document.getElementById("input-kode-isp");
+    if (input) {
+      input.value = kodeIspTerpilih();
+      input.focus();
+    }
+  }
+}
+
+function terapkanKodeIspDariInput() {
+  const kode = document.getElementById("input-kode-isp")?.value || "";
+  terapkanKodeIsp(kode);
+}
+
+async function terapkanKodeIsp(kode) {
+  const k = String(kode || "").trim().toUpperCase();
+  if (!k) return showToast("Kode ISP wajib diisi.", "warning");
+
+  try {
+    const res = await fetch(`/api/settings/branding?kode_isp=${encodeURIComponent(k)}`);
+    const data = await res.json();
+    if (!res.ok) return showToast(data.error || "Kode ISP tidak ditemukan.", "error");
+
+    localStorage.setItem("pandawa_isp_kode", k);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("isp", k);
+      history.replaceState({}, "", url);
+    } catch (_) {}
+
+    terapkanBranding(data.data);
+    updateLabelKodeIsp();
+    document.getElementById("box-kode-isp")?.classList.add("d-none");
+    showToast(`Branding ${data.data.nama_isp || k} diterapkan.`);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+window.toggleKodeIsp = toggleKodeIsp;
+window.terapkanKodeIspDariInput = terapkanKodeIspDariInput;
+
 async function muatBrandingAwal() {
   try {
-    const res = await fetch("/api/settings/branding");
+    const kode = kodeIspTerpilih();
+    const res = await fetch(`/api/settings/branding${kode ? `?kode_isp=${encodeURIComponent(kode)}` : ""}`);
     const data = await res.json();
     if (data && data.ok) terapkanBranding(data.data);
   } catch (_) {
     /* biarkan default */
   }
+  updateLabelKodeIsp();
 }
 
 // Helper teks brand untuk dokumen cetak & pesan WA

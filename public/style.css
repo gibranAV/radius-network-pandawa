@@ -4228,3 +4228,8 @@ html[data-theme="dark"] .modal-content .bg-body-secondary {
   border-radius: 8px;
   padding: 0.75rem;
 }
+
+/* Pengaman teks panjang (URL, email, secret, kode) di dalam modal */
+#universalModalBody {
+  overflow-wrap: anywhere;
+}

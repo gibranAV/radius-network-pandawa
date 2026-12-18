@@ -73,6 +73,24 @@
                 </button>
             </form>
 
+            <div class="text-center mt-2">
+                <button type="button" class="btn btn-link btn-sm p-0 text-muted-custom text-decoration-none"
+                    onclick="toggleKodeIsp()">
+                    <i class="bi bi-buildings me-1"></i><span id="label-kode-isp">Masuk sebagai ISP lain</span>
+                </button>
+            </div>
+
+            <div class="d-none mt-2" id="box-kode-isp">
+                <div class="input-group input-group-modern">
+                    <span class="input-group-text"><i class="bi bi-hash"></i></span>
+                    <input type="text" id="input-kode-isp" class="form-control mono-num" placeholder="Kode ISP, mis. JAYANET"
+                        autocapitalize="characters" autocomplete="off"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();terapkanKodeIspDariInput();}" />
+                    <button class="btn btn-subtle" type="button" onclick="terapkanKodeIspDariInput()">Terapkan</button>
+                </div>
+                <div class="small text-muted-custom mt-1">Tanyakan kode ISP kepada penyedia layanan Anda.</div>
+            </div>
+
             <div class="text-center mt-3 d-flex justify-content-center gap-3 flex-wrap">
                 <a href="/portal" class="small text-muted-custom text-decoration-none">
                     <i class="bi bi-person-badge me-1"></i>Portal Pelanggan

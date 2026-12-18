@@ -496,6 +496,36 @@ async function tolakPermohonanIsp(id) {
   }
 }
 
+// ================= TAUTAN AKSES (LOGIN ISP & PORTAL) =================
+function salinKeClipboardIsp(teks, label) {
+  const sukses = () => showToast(`${label} disalin.`);
+  const gagal = () => showToast("Gagal menyalin. Salin manual ya.", "error");
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(teks).then(sukses).catch(gagal);
+    return;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = teks;
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand("copy");
+    sukses();
+  } catch (_) {
+    gagal();
+  }
+  ta.remove();
+}
+
+function salinTautanIsp(id, jenis) {
+  const isp = allIsp.find((x) => Number(x.id) === Number(id));
+  if (!isp) return;
+  const q = isp.kode_isp ? `?isp=${encodeURIComponent(isp.kode_isp)}` : "";
+  const teks = `${window.location.origin}${jenis === "portal" ? "/portal" : "/"}${q}`;
+  salinKeClipboardIsp(teks, jenis === "portal" ? "Link portal pelanggan" : "Link login ISP");
+}
+
 // ================= TAGIHAN & PEMBAYARAN LANGGANAN =================
 function rupiahIsp(n) {
   return "Rp " + Number(n || 0).toLocaleString("id-ID");
@@ -542,6 +572,11 @@ function renderModalTagihan(id, res) {
     Expired: "bg-rose-soft text-rose",
     Suspended: "bg-rose-soft text-rose",
   };
+
+  const ispRingkas = allIsp.find((x) => Number(x.id) === Number(id)) || t;
+  const qIsp = ispRingkas.kode_isp ? `?isp=${encodeURIComponent(ispRingkas.kode_isp)}` : "";
+  const tautanLogin = `${window.location.origin}/${qIsp}`;
+  const tautanPortal = `${window.location.origin}/portal${qIsp}`;
 
   body.innerHTML = `
     <!-- RINGKASAN ISP -->
@@ -592,6 +627,22 @@ function renderModalTagihan(id, res) {
         <button type="button" class="btn btn-sm btn-subtle" onclick="simpanPaketIsp(${id})">
           <i class="bi bi-check2 me-1"></i>Simpan Paket
         </button>
+      </div>
+
+      <div class="mt-2 pt-2 border-top-subtle">
+        <div class="small fw-800 text-uppercase text-muted-custom mb-1">Tautan Akses</div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="small text-muted-custom" style="min-width: 44px;">Login</span>
+          <code class="small text-truncate flex-grow-1">${tautanLogin}</code>
+          <button type="button" class="btn btn-sm btn-subtle py-0 px-2" title="Salin link login ISP"
+            onclick="salinTautanIsp(${id}, 'login')"><i class="bi bi-clipboard"></i></button>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="small text-muted-custom" style="min-width: 44px;">Portal</span>
+          <code class="small text-truncate flex-grow-1">${tautanPortal}</code>
+          <button type="button" class="btn btn-sm btn-subtle py-0 px-2" title="Salin link portal pelanggan"
+            onclick="salinTautanIsp(${id}, 'portal')"><i class="bi bi-clipboard"></i></button>
+        </div>
       </div>
     </div>
 
@@ -968,3 +1019,4 @@ window.simpanPaketIsp = simpanPaketIsp;
 window.muatPermohonanIsp = muatPermohonanIsp;
 window.setujuiPermohonanIsp = setujuiPermohonanIsp;
 window.tolakPermohonanIsp = tolakPermohonanIsp;
+window.salinTautanIsp = salinTautanIsp;

@@ -11,9 +11,24 @@ const backupSvc = require("../services/backup.service");
 const router = express.Router();
 
 // GET /api/settings/branding - publik (dipakai halaman login & shell sebelum sesi aktif)
+// Bila ?kode_isp= diisi, branding milik ISP tersebut yang dikembalikan.
 router.get("/branding", async (req, res) => {
   try {
-    const branding = await getBranding(1);
+    const kode = String(req.query.kode_isp || req.query.isp || "").trim();
+    let tenantId = 1;
+
+    if (kode) {
+      const r = await db.query(
+        "SELECT id FROM tenants WHERE UPPER(kode_isp) = UPPER($1) AND is_active IS NOT FALSE LIMIT 1",
+        [kode]
+      );
+      if (r.rows.length === 0) {
+        return res.status(404).json({ ok: false, error: "Kode ISP tidak ditemukan." });
+      }
+      tenantId = r.rows[0].id;
+    }
+
+    const branding = await getBranding(tenantId);
     res.json({ ok: true, data: branding });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });

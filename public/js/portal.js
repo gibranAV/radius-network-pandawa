@@ -95,7 +95,14 @@ function tampilAppPortal() {
 
 async function muatBrandingPublikPortal() {
   try {
-    const res = await fetch("/api/settings/branding");
+    const kode = (
+      new URLSearchParams(window.location.search).get("isp") ||
+      localStorage.getItem("pandawa_isp_kode") ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    const res = await fetch(`/api/settings/branding${kode ? `?kode_isp=${encodeURIComponent(kode)}` : ""}`);
     const data = await res.json();
     const b = data && data.data;
     if (!b) return;

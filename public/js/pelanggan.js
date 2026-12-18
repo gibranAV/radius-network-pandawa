@@ -445,6 +445,12 @@ async function bukaDetailPelanggan360(id) {
   const safeUser = String(p.pppoe_user || '').replace(/'/g, "\\'");
 
   if (typeof setModalSize === 'function') setModalSize('lg');
+  // Konten 360° sangat padat: buat fullscreen sampai ukuran tablet.
+  const dlg360 = document.getElementById('universalModalDialog');
+  if (dlg360) {
+    dlg360.classList.remove('modal-fullscreen-sm-down');
+    dlg360.classList.add('modal-fullscreen-md-down');
+  }
   document.getElementById('universalModalTitle').innerHTML = `
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <span>Profil Pelanggan 360°</span>
@@ -879,7 +885,9 @@ function tampilkanKredensialPortal(id, kredensial) {
   const p = pelangganById(id);
   const nama = p.nama_pelanggan || p.nama_ktp || "Pelanggan";
   const noHp = p.no_hp || "";
-  const url = `${window.location.origin}/portal`;
+  // Sertakan kode ISP agar branding portal benar sebelum pelanggan login.
+  const kodeIsp = (typeof brandInfo === "function" ? brandInfo().kodeIsp : "") || "";
+  const url = `${window.location.origin}/portal${kodeIsp ? `?isp=${encodeURIComponent(kodeIsp)}` : ""}`;
   _kredensialPortal[id] = { ...kredensial, nama, noHp, url };
 
   box.innerHTML =
@@ -888,9 +896,9 @@ function tampilkanKredensialPortal(id, kredensial) {
       <i class="bi bi-exclamation-triangle me-1"></i>Catat atau kirim sekarang. <strong>Password tidak bisa ditampilkan lagi.</strong>
     </div>
     <div class="bg-body-tertiary rounded-3 p-2 mb-2 small">
-      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Alamat</span><strong class="mono-num text-end">${escapeHtmlPlg(url)}</strong></div>
-      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Username</span><strong class="mono-num">${escapeHtmlPlg(kredensial.username)}</strong></div>
-      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom">Password</span><strong class="mono-num">${escapeHtmlPlg(kredensial.password)}</strong></div>
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom flex-shrink-0">Alamat</span><strong class="mono-num text-end text-break">${escapeHtmlPlg(url)}</strong></div>
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom flex-shrink-0">Username</span><strong class="mono-num text-break">${escapeHtmlPlg(kredensial.username)}</strong></div>
+      <div class="d-flex justify-content-between gap-2"><span class="text-muted-custom flex-shrink-0">Password</span><strong class="mono-num text-break">${escapeHtmlPlg(kredensial.password)}</strong></div>
     </div>
     <div class="d-flex justify-content-end gap-1 flex-wrap">
       <button type="button" class="btn btn-sm btn-subtle" onclick="salinKredensialPortal(${id})">
