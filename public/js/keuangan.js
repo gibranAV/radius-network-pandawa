@@ -627,8 +627,8 @@ function openCashflowForm(editId = null) {
           <i class="bi ${isEdit ? "bi-pencil-square" : "bi-plus-circle-fill"} me-1"></i>
           ${isEdit ? `Edit Transaksi Kas (${_keuEsc(item.kode_trx || "")})` : "Catat Transaksi Kas Baru"}
         </h6>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('keuangan-form-container')">
-          <i class="bi bi-x-lg me-1"></i>Tutup
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('keuangan-form-container')">
+          <i class="bi bi-x-lg me-1"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 
@@ -1041,8 +1041,8 @@ function openPiutangForm(editId = null) {
           <i class="bi ${isEdit ? "bi-pencil-square" : "bi-journal-plus"} me-1"></i>
           ${isEdit ? `Update / Cicil: ${_keuEsc(item.nama_pihak)}` : "Catat Data Debitur / Kreditur"}
         </h6>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('keuangan-form-container')">
-          <i class="bi bi-x-lg me-1"></i>Tutup
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('keuangan-form-container')">
+          <i class="bi bi-x-lg me-1"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 

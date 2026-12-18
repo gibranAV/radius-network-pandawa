@@ -703,7 +703,9 @@ function openEditDataKlienForm(pelangganId) {
           <h6 class="inline-form-title mb-0">Edit Data Klien: ${r.nama}</h6>
           <small class="text-muted-custom">PPPoE: <span class="mono-num fw-700">${r.id_secret}</span> • Paket: ${r.paket} • ODP: ${r.odp}</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeBillingForm()">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" onclick="closeBillingForm()" title="Tutup" aria-label="Tutup">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
+        </button>
       </div>
 
       <form id="form-edit-data-klien" class="psb-unified-form">
@@ -830,7 +832,9 @@ function openBillingForm(pelangganId) {
           <h6 class="inline-form-title mb-0">Atur Tagihan & Siklus: ${r.nama}</h6>
           <small class="text-muted-custom">PPPoE: <span class="mono-num fw-700">${r.id_secret}</span> • Paket: ${r.paket} • ODP: ${r.odp}</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeBillingForm()">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" onclick="closeBillingForm()" title="Tutup" aria-label="Tutup">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
+        </button>
       </div>
 
       <form id="form-billing" class="psb-unified-form">

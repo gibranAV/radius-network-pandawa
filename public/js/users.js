@@ -190,7 +190,7 @@ function openUserForm(userData = null) {
           <h6 class="inline-form-title mb-0">${isEdit ? `Edit Pengguna Sistem: ${userVal}` : "Tambah Pengguna Sistem Baru"}</h6>
           <small class="text-muted-custom">Kelola akun login, kata sandi, dan centang menu yang boleh diakses pengguna</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('user-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('user-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-user" class="psb-unified-form">

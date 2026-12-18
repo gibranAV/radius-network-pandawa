@@ -245,8 +245,8 @@ function bukaFormIspBaru() {
     <div class="inline-form-card">
       <div class="inline-form-header">
         <h6 class="inline-form-title"><i class="bi bi-buildings me-2"></i>Tambah ISP Baru</h6>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('isp-inline-form-container')">
-          <i class="bi bi-x-lg"></i><span>Tutup</span>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('isp-inline-form-container')">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 

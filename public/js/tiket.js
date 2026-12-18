@@ -643,8 +643,8 @@ function openCreateTiketPsbForm() {
     <div class="inline-form-card">
       <div class="inline-form-header">
         <h6 class="inline-form-title"><i class="bi bi-link-45deg me-2"></i>Buat Link Pendaftaran PSB (Self-Service Klien)</h6>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('tiket-inline-form-container')">
-          <i class="bi bi-x-lg"></i><span>Tutup</span>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('tiket-inline-form-container')">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 
@@ -781,8 +781,8 @@ function openEditTiketPsbForm(id) {
           <h6 class="inline-form-title"><i class="bi bi-pencil-square me-2"></i>Verifikasi & Lengkapi Data PSB (${escapeHtmlTiket(t.kode_tiket)})</h6>
           <small class="text-muted-custom mono-num">${escapeHtmlTiket(publicUrl)}</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('tiket-inline-form-container')">
-          <i class="bi bi-x-lg"></i><span>Tutup</span>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('tiket-inline-form-container')">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 
@@ -1216,8 +1216,8 @@ function openCreateTiketGangguanForm(prefillPelanggan = null) {
     <div class="inline-form-card">
       <div class="inline-form-header">
         <h6 class="inline-form-title"><i class="bi bi-exclamation-octagon-fill text-rose me-2"></i>Buat Tiket Gangguan Baru</h6>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('tiket-inline-form-container')">
-          <i class="bi bi-x-lg"></i><span>Tutup</span>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('tiket-inline-form-container')">
+          <i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span>
         </button>
       </div>
 

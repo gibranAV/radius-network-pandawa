@@ -138,7 +138,7 @@ function openPaketForm(p = null) {
           <h6 class="inline-form-title mb-0">${p ? `Edit Paket Layanan: ${p.nama_paket}` : "Tambah Paket Layanan Baru"}</h6>
           <small class="text-muted-custom">Atur tarif bulanan, kecepatan bandwidth, dan sinkronisasi PPP Profile MikroTik</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('paket-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('paket-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-paket" class="psb-unified-form">

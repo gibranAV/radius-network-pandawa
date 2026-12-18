@@ -808,7 +808,7 @@ function openPsbForm(p = null) {
           <h6 class="inline-form-title mb-0">${isEditExisting ? `Edit Data PSB: ${String(p.nama_pelanggan || p.nama).toUpperCase()}` : "Input Data Pemasangan Baru (PSB)"}</h6>
           <small class="text-muted-custom">Lengkapi data identitas, alokasi port ODP, dan titik koordinat pemasangan</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('psb-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('psb-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-psb" class="psb-unified-form">

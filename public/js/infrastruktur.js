@@ -456,7 +456,7 @@ function openInfraForm(i = null) {
           <h6 class="inline-form-title mb-0">${i ? `Edit Perangkat Infrastruktur: ${i.nama_perangkat}` : "Tambah Perangkat Infrastruktur Baru"}</h6>
           <small class="text-muted-custom">Kelola hierarki jaringan optik (OLT / ODC / ODP), rasio splitter, dan titik koordinat tiang</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInfraForm()">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInfraForm()"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-infra" class="psb-unified-form">

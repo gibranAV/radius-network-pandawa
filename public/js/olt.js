@@ -212,7 +212,7 @@ function openOltForm(olt = null) {
           <h6 class="inline-form-title mb-0">${isEdit ? `Edit Perangkat OLT: ${olt.nama_olt}` : "Tambah Perangkat OLT Baru (Multi-OLT)"}</h6>
           <small class="text-muted-custom">Dukungan perangkat GLOBAL GPON 2-PON, VSOL GPON 8-PON, ZTE, Huawei, maupun OLT GPON/EPON lainnya</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('olt-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('olt-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-olt-device" class="psb-unified-form">
@@ -578,7 +578,7 @@ function openOnuSlotForm() {
           <h6 class="inline-form-title mb-0">Registrasi / Pemetaan Slot ONU & Redaman Optik</h6>
           <small class="text-muted-custom">Hubungkan slot ONU pada OLT ke data pelanggan (otomatis menggunakan format ID_SECRET_NAMA_PELANGGAN)</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('olt-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('olt-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-onu-slot" class="psb-unified-form">

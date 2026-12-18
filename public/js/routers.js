@@ -104,7 +104,7 @@ function openRouterForm(r = null) {
           <h6 class="inline-form-title mb-0">${r ? `Edit NAS Router: ${r.nama_router}` : "Tambah NAS Router MikroTik"}</h6>
           <small class="text-muted-custom">Konfigurasi koneksi REST API, kredensial autentikasi, dan profil isolir otomatis</small>
         </div>
-        <button type="button" class="btn-close-inline" onclick="closeInlineForm('router-form-container')">&times; Tutup</button>
+        <button type="button" class="btn-close-inline" title="Tutup" aria-label="Tutup" onclick="closeInlineForm('router-form-container')"><i class="bi bi-x-lg"></i><span class="d-none d-sm-inline">Tutup</span></button>
       </div>
 
       <form id="form-router" class="psb-unified-form">
@@ -291,7 +291,7 @@ async function periksaSelisihRouter() {
             <h6 class="mb-0 fw-800">Perbandingan Data PPPoE — Aplikasi vs Router</h6>
           </div>
           <button type="button" class="btn btn-sm btn-subtle" onclick="document.getElementById('selisih-router-container').classList.add('d-none')">
-            <i class="bi bi-x-lg me-1"></i>Tutup
+            <i class="bi bi-x-lg me-1"></i><span class="d-none d-sm-inline">Tutup</span>
           </button>
         </div>
         <div class="row g-2 mb-3">
