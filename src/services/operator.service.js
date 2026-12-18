@@ -149,13 +149,25 @@ async function kodeIspUnik(base, client = db) {
   }
 }
 
-// Password awal: hindari karakter yang membingungkan (0/O, 1/l/I).
+// Password awal acak tanpa karakter membingungkan (0/O, 1/l/I).
+// Dijamin selalu memuat minimal satu huruf dan satu angka.
 function generatePassword(panjang = 10) {
-  const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-  const bytes = crypto.randomBytes(panjang);
-  let hasil = "";
-  for (let i = 0; i < panjang; i++) hasil += charset[bytes[i] % charset.length];
-  return hasil;
+  const huruf = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz";
+  const angka = "23456789";
+  const semua = huruf + angka;
+  const bytes = crypto.randomBytes(panjang + 2);
+
+  const chars = [];
+  for (let i = 0; i < panjang; i++) chars.push(semua[bytes[i] % semua.length]);
+  chars[0] = huruf[bytes[panjang] % huruf.length];
+  chars[1] = angka[bytes[panjang + 1] % angka.length];
+
+  // Acak posisi agar huruf/angka tidak selalu di awal.
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[i] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 }
 
 function validasiEmail(email) {
