@@ -298,7 +298,7 @@ function renderPppoeChart(online, offline, isolir) {
       plugins: {
         legend: {
           position: "bottom",
-          labels: { usePointStyle: true, padding: 14, font: { family: "Manrope", size: 12, weight: "600" } },
+          labels: { usePointStyle: true, padding: 14, font: { family: "IBM Plex Sans", size: 12, weight: "600" } },
         },
       },
     },
@@ -355,7 +355,7 @@ function renderRevenueChart(data) {
         },
         x: {
           grid: { display: false },
-          ticks: { font: { family: "Manrope", size: 11, weight: "600" } },
+          ticks: { font: { family: "IBM Plex Sans", size: 11, weight: "600" } },
         },
       },
     },
@@ -394,7 +394,7 @@ function renderGrowthChart(data) {
           ticks: { precision: 0, font: { family: "JetBrains Mono", size: 10 } },
           grid: { color: "rgba(148,163,184,0.12)" },
         },
-        x: { grid: { display: false }, ticks: { font: { family: "Manrope", size: 10, weight: "600" } } },
+        x: { grid: { display: false }, ticks: { font: { family: "IBM Plex Sans", size: 10, weight: "600" } } },
       },
     },
   });
