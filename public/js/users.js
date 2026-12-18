@@ -343,8 +343,9 @@ function openUserForm(userData = null) {
       closeInlineForm("user-form-container");
       loadUsers();
     } catch (err) {
-      showToast(err.message, "error");
-      if (/diubah|Muat ulang/i.test(err.message)) loadUsers();
+      const konflik = /diubah|Muat ulang/i.test(err.message);
+      showToast(err.message, konflik ? "warning" : "error");
+      if (konflik) loadUsers();
     }
   };
 }

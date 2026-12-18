@@ -922,8 +922,9 @@ async function submitUpdateTiketPsb(e, id) {
     closeInlineForm("tiket-inline-form-container");
     await refreshTiketAll();
   } catch (err) {
-    showToast(err.message, "error");
-    if (/diubah|Muat ulang/i.test(err.message)) {
+    const konflik = /diubah|Muat ulang/i.test(err.message);
+    showToast(err.message, konflik ? "warning" : "error");
+    if (konflik) {
       closeInlineForm("tiket-inline-form-container");
       await refreshTiketAll();
     }
@@ -1434,8 +1435,9 @@ async function submitUpdateTiketGangguan(e, id) {
     showToast(res.message || "Tiket gangguan diperbarui.");
     await refreshTiketAll();
   } catch (err) {
-    showToast(err.message, "error");
-    if (/diubah|Muat ulang/i.test(err.message)) {
+    const konflik = /diubah|Muat ulang/i.test(err.message);
+    showToast(err.message, konflik ? "warning" : "error");
+    if (konflik) {
       universalModal.hide();
       await refreshTiketAll();
     }
