@@ -34,8 +34,6 @@ const PAGE_TO_PERMISSION = {
 
 function canAccessPage(page) {
   if (!currentUser) return false;
-  // Halaman platform hanya untuk Operator, bukan sekadar Super Admin tenant.
-  if (page === "kelola-isp") return !!currentUser.is_operator;
   if (currentUser.is_operator) return true;
 
   const reqPerm = PAGE_TO_PERMISSION[page];
@@ -534,7 +532,6 @@ async function navigateTo(page) {
     keuangan: "Keuangan & Cashflow",
     users: "Akses Pengguna",
     settings: "Pengaturan Aplikasi",
-    "kelola-isp": "Kelola ISP & Langganan",
   };
   document.getElementById("topbar-title").textContent = titles[page] || "Pandawa Network";
 
@@ -557,7 +554,6 @@ async function navigateTo(page) {
     if (page === "keuangan" && typeof loadKeuangan === "function") await loadKeuangan();
     if (page === "users" && typeof loadUsers === "function") await loadUsers();
     if (page === "settings" && typeof initSettingsPage === "function") await initSettingsPage();
-    if (page === "kelola-isp" && typeof initKelolaIspPage === "function") await initKelolaIspPage();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -791,6 +787,9 @@ async function bootApp(diamSaja = false) {
     const roleEl = document.getElementById("user-display-role");
     if (nameEl) nameEl.textContent = namaUser;
     if (roleEl) roleEl.textContent = `Role: ${roleUser}`;
+
+    const btnOperator = document.getElementById("btn-konsol-operator");
+    if (btnOperator) btnOperator.classList.toggle("d-none", !currentUser.is_operator);
 
     applyMenuPermissions();
 

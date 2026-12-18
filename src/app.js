@@ -113,6 +113,11 @@ app.use("/api/pendaftaran", pendaftaranRoutes);
 app.get("/portal", (req, res) => {
   res.sendFile(path.join(__dirname, "..", "public", "portal.html"));
 });
+
+// Konsol Operator Platform (hanya bisa dipakai akun is_operator).
+app.get("/operator", (req, res) => {
+  res.sendFile(path.join(__dirname, "..", "public", "operator.html"));
+});
 app.use("/api/notifikasi", notifikasiRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/monitoring", monitoringRoutes);
