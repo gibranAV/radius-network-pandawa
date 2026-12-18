@@ -88,4 +88,51 @@ router.post("/tenants/:id/reset-password", async (req, res) => {
   }
 });
 
+// ================= INVOICE LANGGANAN =================
+// GET /api/operator/tenants/:id/invoice - Daftar tagihan + ringkasan tenant
+router.get("/tenants/:id/invoice", async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await operator.daftarInvoice(req.params.id)) });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/invoice - Buat tagihan (belum bayar)
+router.post("/tenants/:id/invoice", async (req, res) => {
+  try {
+    const data = await operator.buatInvoice(req.params.id, req.body || {});
+    res.json({ ok: true, message: `Tagihan ${data.no_invoice} dibuat.`, data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/invoice/:invId/bayar - Tandai lunas + perpanjang
+router.post("/tenants/:id/invoice/:invId/bayar", async (req, res) => {
+  try {
+    const hasil = await operator.bayarInvoice(req.params.id, req.params.invId, {
+      ...(req.body || {}),
+      dicatat_oleh: req.user.nama || req.user.username || "Operator",
+    });
+    res.json({
+      ok: true,
+      message: `Pembayaran dicatat. Masa aktif ${hasil.tenant.nama_isp} diperpanjang sampai ${hasil.tenant.akhir_langganan}.`,
+      data: hasil,
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+// POST /api/operator/tenants/:id/invoice/:invId/batal
+router.post("/tenants/:id/invoice/:invId/batal", async (req, res) => {
+  try {
+    const data = await operator.batalInvoice(req.params.id, req.params.invId);
+    res.json({ ok: true, message: `Tagihan ${data.no_invoice} dibatalkan.`, data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
 module.exports = router;

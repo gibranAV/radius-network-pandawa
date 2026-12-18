@@ -170,9 +170,9 @@ function renderTabelIsp() {
         </td>
         <td class="mob-card-actions text-end">
           <div class="mob-btn-group d-inline-flex justify-content-end gap-1 flex-wrap">
-            <button type="button" class="btn btn-act-edit btn-act-icon" title="Perpanjang 1 bulan"
-              onclick="perpanjangIsp(${t.id})">
-              <i class="bi bi-calendar-plus"></i><span class="d-lg-none">Perpanjang</span>
+            <button type="button" class="btn btn-act-edit btn-act-icon" title="Tagihan & Pembayaran"
+              onclick="bukaModalTagihanIsp(${t.id})">
+              <i class="bi bi-receipt"></i><span class="d-lg-none">Tagihan</span>
             </button>
             <button type="button" class="btn ${ditangguhkan ? "btn-act-maps" : "btn-act-del"} btn-act-icon"
               title="${ditangguhkan ? "Aktifkan kembali" : "Tangguhkan ISP"}"
@@ -231,14 +231,21 @@ function bukaFormIspBaru() {
             <input type="number" id="isp-bulan" class="form-control mono-num" value="1" min="1" max="36">
           </div>
 
-          <div class="col-12 col-md-6">
+          <div class="col-12 col-md-4">
             <label class="form-label">Username Admin <span class="text-muted-custom">(opsional)</span></label>
             <input type="text" id="isp-username" class="form-control mono-num" placeholder="Otomatis dari nama ISP">
           </div>
-          <div class="col-12 col-md-6">
+          <div class="col-12 col-md-4">
             <label class="form-label">Password Awal <span class="text-muted-custom">(opsional)</span></label>
             <input type="text" id="isp-password" class="form-control mono-num" placeholder="Otomatis & acak jika kosong"
               autocomplete="off">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label">Harga Langganan / bulan</label>
+            <div class="input-group">
+              <span class="input-group-text">Rp</span>
+              <input type="number" id="isp-harga" class="form-control mono-num" value="0" min="0" step="1000">
+            </div>
           </div>
         </div>
 
@@ -265,6 +272,7 @@ async function simpanIspBaru(e) {
     no_hp: document.getElementById("isp-hp").value.trim(),
     paket: document.getElementById("isp-paket").value,
     bulan: Number(document.getElementById("isp-bulan").value) || 1,
+    harga_langganan: Number(document.getElementById("isp-harga").value) || 0,
     username: document.getElementById("isp-username").value.trim(),
     password: document.getElementById("isp-password").value.trim(),
   };
@@ -337,6 +345,205 @@ async function resetPasswordIsp(id) {
       username: res.kredensial?.username || "",
       password: res.kredensial?.password || "",
     });
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ================= TAGIHAN & PEMBAYARAN LANGGANAN =================
+function rupiahIsp(n) {
+  return "Rp " + Number(n || 0).toLocaleString("id-ID");
+}
+
+async function bukaModalTagihanIsp(id) {
+  setModalSize("lg");
+  document.getElementById("universalModalTitle").textContent = "Tagihan & Pembayaran Langganan";
+  document.getElementById("universalModalBody").innerHTML =
+    `<div class="small text-muted-custom py-3">Memuat tagihan...</div>`;
+  universalModal.show();
+  await muatModalTagihan(id);
+}
+
+async function muatModalTagihan(id) {
+  const body = document.getElementById("universalModalBody");
+  if (!body) return;
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}/invoice`);
+    renderModalTagihan(id, res);
+  } catch (err) {
+    body.innerHTML = `<div class="small text-rose py-3">Gagal memuat: ${escIsp(err.message)}</div>`;
+  }
+}
+
+function renderModalTagihan(id, res) {
+  const body = document.getElementById("universalModalBody");
+  const t = res.tenant || {};
+  const list = Array.isArray(res.invoice) ? res.invoice : [];
+  const harga = Number(t.harga_langganan || 0);
+  const statusKelas = {
+    Aktif: "bg-emerald-soft text-emerald",
+    Expired: "bg-rose-soft text-rose",
+    Suspended: "bg-rose-soft text-rose",
+  };
+
+  body.innerHTML = `
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <div class="fw-800">${escIsp(t.nama_isp || "-")}</div>
+        <div class="small text-muted-custom">
+          Paket <strong>${escIsp(t.paket || "-")}</strong> •
+          Masa aktif s.d. <strong>${tglIsp(t.akhir_langganan)}</strong>
+        </div>
+      </div>
+      <span class="badge ${statusKelas[t.status_langganan] || "bg-subtle text-muted-custom"}">${escIsp(t.status_langganan || "-")}</span>
+    </div>
+
+    <form class="row g-2 align-items-end mb-3" onsubmit="event.preventDefault(); buatInvoiceIsp(${id}, false);">
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-600">Nominal</label>
+        <input type="number" id="inv-nominal" class="form-control form-control-sm mono-num" value="${harga}" min="0" step="1000">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-600">Bulan</label>
+        <input type="number" id="inv-bulan" class="form-control form-control-sm mono-num" value="1" min="1" max="36">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-600">Jatuh Tempo</label>
+        <input type="date" id="inv-jatuh-tempo" class="form-control form-control-sm mono-num">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-600">Metode</label>
+        <select id="inv-metode" class="form-select form-select-sm">
+          <option>Transfer Bank</option><option>Tunai</option><option>QRIS</option><option>Lainnya</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-sm btn-subtle flex-fill" title="Buat tagihan belum dibayar">Buat</button>
+        <button type="button" class="btn btn-sm btn-primary-solid flex-fill" onclick="buatInvoiceIsp(${id}, true)" title="Buat & tandai lunas">Lunas</button>
+      </div>
+    </form>
+
+    <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+      <table class="table table-modern align-middle mb-0">
+        <thead>
+          <tr><th>Invoice</th><th>Periode</th><th class="text-end">Total</th><th>Status</th><th class="text-end">Aksi</th></tr>
+        </thead>
+        <tbody>
+          ${
+            list.map((inv) => barisInvoiceIsp(id, inv)).join("") ||
+            `<tr class="empty-row"><td colspan="5" class="text-center text-muted-custom py-3">Belum ada tagihan.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+    <div id="inv-bayar-box" class="mt-2"></div>`;
+}
+
+function barisInvoiceIsp(tenantId, inv) {
+  const lunas = inv.status === "Lunas";
+  const batal = inv.status === "Batal";
+  const cls = lunas ? "bg-emerald-soft text-emerald" : batal ? "bg-subtle text-muted-custom" : "bg-amber-soft text-amber";
+
+  return `<tr>
+    <td data-label="Invoice" class="mob-card-head">
+      <div class="fw-700 mono-num small">${escIsp(inv.no_invoice)}</div>
+      <div class="small text-muted-custom">${Number(inv.bulan || 1)} bulan</div>
+    </td>
+    <td data-label="Periode" class="small mono-num">${escIsp(inv.periode || "-")}</td>
+    <td data-label="Total" class="text-end mono-num fw-700">${rupiahIsp(inv.total)}</td>
+    <td data-label="Status">
+      <span class="badge ${cls}">${escIsp(inv.status)}</span>
+      ${lunas ? `<div class="small text-muted-custom mt-1">${tglIsp(inv.tgl_bayar)} • ${escIsp(inv.metode_bayar || "-")}</div>` : ""}
+    </td>
+    <td data-label="Aksi" class="text-end">
+      ${
+        !lunas && !batal
+          ? `<div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+               <button type="button" class="btn btn-sm btn-primary-solid" onclick="bukaFormBayarIsp(${tenantId}, ${inv.id})">Bayar</button>
+               <button type="button" class="btn btn-sm btn-rose-soft" onclick="batalInvoiceIsp(${tenantId}, ${inv.id})">Batal</button>
+             </div>`
+          : `<span class="small text-muted-custom">${lunas ? "Lunas" : "Dibatalkan"}</span>`
+      }
+    </td>
+  </tr>`;
+}
+
+async function buatInvoiceIsp(id, langsungLunas) {
+  const nominal = Number(document.getElementById("inv-nominal").value) || 0;
+  const bulan = Number(document.getElementById("inv-bulan").value) || 1;
+  const jatuh_tempo = document.getElementById("inv-jatuh-tempo").value || "";
+  const metode = document.getElementById("inv-metode").value || "Transfer Bank";
+
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${id}/invoice`, {
+      method: "POST",
+      body: JSON.stringify({ nominal, bulan, jatuh_tempo: jatuh_tempo || undefined }),
+    });
+    if (langsungLunas) {
+      await apiFetch(`/api/operator/tenants/${id}/invoice/${res.data.id}/bayar`, {
+        method: "POST",
+        body: JSON.stringify({ metode_bayar: metode }),
+      });
+      showToast("Pembayaran dicatat & masa aktif diperpanjang.");
+    } else {
+      showToast("Tagihan dibuat.");
+    }
+    await muatModalTagihan(id);
+    await muatKelolaIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function bukaFormBayarIsp(tenantId, invId) {
+  const box = document.getElementById("inv-bayar-box");
+  if (!box) return;
+  box.innerHTML = `
+    <div class="border rounded-3 p-2">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-4">
+          <label class="form-label small fw-600 mb-1">Metode Bayar</label>
+          <select id="bayar-metode" class="form-select form-select-sm">
+            <option>Transfer Bank</option><option>Tunai</option><option>QRIS</option><option>Lainnya</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-4">
+          <label class="form-label small fw-600 mb-1">No. Referensi</label>
+          <input type="text" id="bayar-ref" class="form-control form-control-sm mono-num" placeholder="Opsional">
+        </div>
+        <div class="col-12 col-md-4 d-flex gap-1">
+          <button type="button" class="btn btn-sm btn-subtle flex-fill" onclick="document.getElementById('inv-bayar-box').innerHTML=''">Batal</button>
+          <button type="button" class="btn btn-sm btn-primary-solid flex-fill" onclick="bayarInvoiceIsp(${tenantId}, ${invId})">Konfirmasi</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function bayarInvoiceIsp(tenantId, invId) {
+  const metode_bayar = document.getElementById("bayar-metode")?.value || "Transfer Bank";
+  const no_referensi = document.getElementById("bayar-ref")?.value.trim() || "";
+  try {
+    const res = await apiFetch(`/api/operator/tenants/${tenantId}/invoice/${invId}/bayar`, {
+      method: "POST",
+      body: JSON.stringify({ metode_bayar, no_referensi }),
+    });
+    showToast(res.message || "Pembayaran dicatat.");
+    await muatModalTagihan(tenantId);
+    await muatKelolaIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function batalInvoiceIsp(tenantId, invId) {
+  if (!confirm("Batalkan tagihan ini?")) return;
+  try {
+    await apiFetch(`/api/operator/tenants/${tenantId}/invoice/${invId}/batal`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    showToast("Tagihan dibatalkan.");
+    await muatModalTagihan(tenantId);
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -442,3 +649,8 @@ window.ubahStatusIsp = ubahStatusIsp;
 window.resetPasswordIsp = resetPasswordIsp;
 window.salinKredensialIsp = salinKredensialIsp;
 window.kirimKredensialWaIsp = kirimKredensialWaIsp;
+window.bukaModalTagihanIsp = bukaModalTagihanIsp;
+window.buatInvoiceIsp = buatInvoiceIsp;
+window.bukaFormBayarIsp = bukaFormBayarIsp;
+window.bayarInvoiceIsp = bayarInvoiceIsp;
+window.batalInvoiceIsp = batalInvoiceIsp;

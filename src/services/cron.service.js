@@ -444,6 +444,22 @@ function startCronJobs() {
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pemeriksaan SLA tiket aktif (tiap 5 menit)');
+
+  // Pemeriksaan langganan ISP: tandai kedaluwarsa & kirim pengingat WA sekali
+  // per periode (H-7, H-1, dan saat berakhir). Berjalan tiap hari 08:00 WIB.
+  cron.schedule(
+    '0 8 * * *',
+    async () => {
+      try {
+        const { prosesKedaluwarsaDanPengingat } = require('./operator.service');
+        await prosesKedaluwarsaDanPengingat();
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron langganan ISP gagal');
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info('Penjadwalan pemeriksaan langganan ISP aktif (08:00 WIB)');
 }
 
 module.exports = {
