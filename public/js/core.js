@@ -530,11 +530,30 @@ function initNavigation() {
   document.getElementById("btn-close-sidebar").addEventListener("click", closeMobileSidebar);
   if (backdrop) backdrop.addEventListener("click", closeMobileSidebar);
 
+  // Semua grup tertutup secara default; grup halaman aktif dibuka oleh navigateTo().
+  const tutupSemuaGrup = (kecuali = null) => {
+    document.querySelectorAll(".nav-group").forEach((g) => {
+      if (g !== kecuali) g.classList.add("is-collapsed");
+    });
+  };
+  tutupSemuaGrup();
+
   document.querySelectorAll(".nav-group-toggle").forEach((toggle) => {
-    toggle.addEventListener("click", (e) => {
-      e.stopPropagation();
+    const bukaTutup = (e) => {
+      if (e) e.stopPropagation();
       const group = toggle.closest(".nav-group");
-      if (group) group.classList.toggle("is-collapsed");
+      if (!group) return;
+      const akanDibuka = group.classList.contains("is-collapsed");
+      tutupSemuaGrup();
+      group.classList.toggle("is-collapsed", !akanDibuka);
+    };
+
+    toggle.addEventListener("click", bukaTutup);
+    toggle.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        bukaTutup(e);
+      }
     });
   });
 
@@ -581,6 +600,8 @@ async function navigateTo(page) {
     const isActive = el.dataset.page === page;
     el.classList.toggle("active", isActive);
     if (isActive) {
+      // Accordion: hanya grup halaman aktif yang terbuka.
+      document.querySelectorAll(".nav-group").forEach((g) => g.classList.add("is-collapsed"));
       const parentGroup = el.closest(".nav-group");
       if (parentGroup) parentGroup.classList.remove("is-collapsed");
     }
