@@ -84,6 +84,28 @@ async function ensureOperatorSchema() {
         ON langganan_reminder_log (tenant_id, jenis, akhir_langganan)
     `);
 
+    // Pengajuan langganan dari calon ISP (form publik).
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS tenant_requests (
+        id SERIAL PRIMARY KEY,
+        nama_isp VARCHAR(150) NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        no_hp VARCHAR(30) NOT NULL,
+        alamat VARCHAR(200) DEFAULT '',
+        pesan TEXT DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT 'Baru',
+        catatan_operator TEXT DEFAULT '',
+        tenant_id INTEGER,
+        diproses_oleh VARCHAR(150) DEFAULT '',
+        diproses_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await db.query(`
+      CREATE INDEX IF NOT EXISTS idx_tenant_requests_status
+        ON tenant_requests (status, id DESC)
+    `);
+
     // Email dipakai untuk login, jadi harus unik (kosong boleh berulang).
     await db.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unik
@@ -206,7 +228,8 @@ async function buatTenant(payload = {}) {
         p.kode.toLowerCase() === paketInput.toLowerCase() ||
         p.nama.toLowerCase() === paketInput.toLowerCase()
     ) ||
-    daftarPaket.find((p) => p.kode === "basic") ||
+    daftarPaket.find((p) => p.kode === "standard") ||
+    daftarPaket[0] ||
     null;
   const paket = paketRow ? paketRow.nama : paketInput || "Basic";
   const paketId = paketRow ? paketRow.id : null;
@@ -625,6 +648,98 @@ async function hapusTenant(id, kodeKonfirmasi) {
   });
 }
 
+// ================= PENGAJUAN LANGGANAN ISP =================
+async function simpanPermohonan(payload = {}) {
+  await ensureOperatorSchema();
+  const namaIsp = String(payload.nama_isp || "").trim().slice(0, 150);
+  const email = String(payload.email || "").trim().toLowerCase().slice(0, 150);
+  const noHp = String(payload.no_hp || "").trim().slice(0, 30);
+  const alamat = String(payload.alamat || "").trim().slice(0, 200);
+  const pesan = String(payload.pesan || "").trim().slice(0, 1000);
+
+  if (!namaIsp) throw new Error("Nama ISP wajib diisi.");
+  if (!validasiEmail(email)) throw new Error("Email tidak valid.");
+  if (!noHp) throw new Error("Nomor WhatsApp wajib diisi.");
+
+  const cek = await db.query(
+    "SELECT 1 FROM tenant_requests WHERE LOWER(email) = $1 AND status IN ('Baru','Diproses') LIMIT 1",
+    [email]
+  );
+  if (cek.rows.length > 0) throw new Error("Pengajuan dengan email ini masih diproses.");
+
+  const ins = await db.query(
+    `INSERT INTO tenant_requests (nama_isp, email, no_hp, alamat, pesan)
+     VALUES ($1,$2,$3,$4,$5)
+     RETURNING id, nama_isp, email, no_hp, status, created_at`,
+    [namaIsp, email, noHp, alamat, pesan]
+  );
+  return ins.rows[0];
+}
+
+async function daftarPermohonan(status = null) {
+  await ensureOperatorSchema();
+  const st = String(status || "").trim();
+  const res =
+    st && st !== "ALL"
+      ? await db.query("SELECT * FROM tenant_requests WHERE status = $1 ORDER BY id DESC LIMIT 100", [st])
+      : await db.query(
+          `SELECT * FROM tenant_requests
+            ORDER BY CASE status WHEN 'Baru' THEN 0 WHEN 'Diproses' THEN 1 ELSE 2 END, id DESC
+            LIMIT 100`
+        );
+  return res.rows;
+}
+
+async function setujuiPermohonan(id, payload = {}, operatorName = "") {
+  await ensureOperatorSchema();
+  const reqId = Number(id);
+
+  // Kunci baris dulu agar tidak ada persetujuan ganda.
+  const kunci = await db.query(
+    `UPDATE tenant_requests
+        SET status = 'Diproses', diproses_oleh = $2, diproses_at = NOW()
+      WHERE id = $1 AND status IN ('Baru', 'Diproses')
+      RETURNING *`,
+    [reqId, operatorName]
+  );
+  if (kunci.rows.length === 0) throw new Error("Permohonan tidak ditemukan atau sudah diproses.");
+  const r = kunci.rows[0];
+
+  try {
+    const hasil = await buatTenant({
+      nama_isp: r.nama_isp,
+      email: r.email,
+      no_hp: r.no_hp,
+      paket: payload.paket || "standard",
+      bulan: payload.bulan || 1,
+      harga_langganan: payload.harga_langganan,
+    });
+    await db.query(
+      "UPDATE tenant_requests SET status = 'Disetujui', tenant_id = $2, diproses_at = NOW() WHERE id = $1",
+      [reqId, hasil.tenant.id]
+    );
+    return hasil;
+  } catch (err) {
+    await db
+      .query("UPDATE tenant_requests SET status = 'Baru', diproses_oleh = '', diproses_at = NULL WHERE id = $1", [reqId])
+      .catch(() => {});
+    throw err;
+  }
+}
+
+async function tolakPermohonan(id, catatan, operatorName = "") {
+  await ensureOperatorSchema();
+  const res = await db.query(
+    `UPDATE tenant_requests
+        SET status = 'Ditolak', catatan_operator = $2, diproses_oleh = $3, diproses_at = NOW()
+      WHERE id = $1 AND status IN ('Baru', 'Diproses')
+      RETURNING *`,
+    [Number(id), String(catatan || ""), operatorName]
+  );
+  if (res.rows.length === 0) throw new Error("Permohonan tidak ditemukan atau sudah diproses.");
+  return res.rows[0];
+}
+
 module.exports = {
   ensureOperatorSchema,
   daftarTenant,
@@ -639,6 +754,10 @@ module.exports = {
   bayarInvoice,
   batalInvoice,
   prosesKedaluwarsaDanPengingat,
+  simpanPermohonan,
+  daftarPermohonan,
+  setujuiPermohonan,
+  tolakPermohonan,
   generatePassword,
   validasiEmail,
 };

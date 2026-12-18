@@ -69,6 +69,7 @@ const { ensureOperatorSchema } = require("./services/operator.service");
 const portalRoutes = require("./routes/portal.routes");
 const { ensurePortalSchema } = require("./services/portal.service");
 const { ensurePaketSchema } = require("./services/paket.service");
+const pendaftaranRoutes = require("./routes/pendaftaran.routes");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -106,6 +107,7 @@ app.use("/api/tiket", tiketRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/operator", operatorRoutes);
 app.use("/api/portal", portalRoutes);
+app.use("/api/pendaftaran", pendaftaranRoutes);
 
 // Portal pelanggan (halaman mandiri). /portal.html juga bisa diakses langsung.
 app.get("/portal", (req, res) => {

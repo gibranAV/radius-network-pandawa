@@ -1,0 +1,97 @@
+<!-- File: public/daftar-isp.html (PENGAJUAN LANGGANAN ISP) -->
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem("pandawa_theme") || "light";
+                document.documentElement.setAttribute("data-theme", t);
+            } catch (e) {
+                document.documentElement.setAttribute("data-theme", "light");
+            }
+        })();
+    </script>
+    <title>Daftar Langganan ISP</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css" />
+</head>
+
+<body>
+    <div class="login-wrapper">
+        <div class="login-backdrop-glow"></div>
+        <div class="login-card" style="max-width: 540px;">
+            <div class="text-center mb-4">
+                <div class="brand-emblem mx-auto mb-3">
+                    <i class="bi bi-buildings fs-4"></i>
+                </div>
+                <h4 class="fw-800 mb-1" id="daftar-nama">Daftar Langganan ISP</h4>
+                <p class="text-muted-custom small mb-0">
+                    Isi data ISP Anda. Operator akan menghubungi Anda untuk aktivasi akun.
+                </p>
+            </div>
+
+            <div id="daftar-alert" class="d-none"></div>
+
+            <form id="daftar-isp-form">
+                <div class="row g-2">
+                    <div class="col-12">
+                        <label class="form-label small fw-600">Nama ISP <span class="text-danger">*</span></label>
+                        <input type="text" id="daftar-nama-isp" class="form-control" placeholder="Contoh: Jaya Net Solusi"
+                            required />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-600">Email <span class="text-danger">*</span></label>
+                        <input type="email" id="daftar-email" class="form-control" placeholder="admin@jayanet.id"
+                            autocomplete="email" required />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-600">No. WhatsApp <span class="text-danger">*</span></label>
+                        <input type="text" id="daftar-hp" class="form-control mono-num" placeholder="08xxxxxxxxxx"
+                            autocomplete="tel" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-600">Kota / Alamat</label>
+                        <input type="text" id="daftar-alamat" class="form-control" placeholder="Contoh: Bandung" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-600">Pesan (opsional)</label>
+                        <textarea id="daftar-pesan" class="form-control" rows="3"
+                            placeholder="Ceritakan singkat kebutuhan Anda..."></textarea>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary-gradient w-100 py-2.5 fw-700 mt-3" id="daftar-submit">
+                    <span>Kirim Pengajuan</span> <i class="bi bi-send ms-1"></i>
+                </button>
+            </form>
+
+            <div id="daftar-sukses" class="d-none text-center py-3">
+                <i class="bi bi-check-circle-fill text-emerald fs-1"></i>
+                <h5 class="fw-800 mt-2">Pengajuan Terkirim</h5>
+                <p class="text-muted-custom small mb-0">
+                    Terima kasih. Operator akan menghubungi Anda melalui WhatsApp atau email.
+                </p>
+            </div>
+
+            <div class="text-center mt-3">
+                <a href="/" class="small text-muted-custom text-decoration-none">
+                    <i class="bi bi-arrow-left me-1"></i>Kembali ke halaman admin
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/daftar-isp.js"></script>
+</body>
+
+</html>

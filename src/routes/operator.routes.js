@@ -10,6 +10,47 @@ const paketService = require("../services/paket.service");
 const router = express.Router();
 router.use(requireAuth, requireOperator);
 
+// ================= PERMOHONAN LANGGANAN ISP =================
+router.get("/permohonan", async (req, res) => {
+  try {
+    res.json({ ok: true, data: await operator.daftarPermohonan(req.query.status || null) });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+router.post("/permohonan/:id/setujui", async (req, res) => {
+  try {
+    const hasil = await operator.setujuiPermohonan(
+      req.params.id,
+      req.body || {},
+      req.user.nama || req.user.username
+    );
+    res.json({
+      ok: true,
+      message: `ISP ${hasil.tenant.nama_isp} berhasil dibuat dari permohonan.`,
+      data: hasil.tenant,
+      admin: hasil.admin,
+      kredensial: hasil.kredensial,
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+router.post("/permohonan/:id/tolak", async (req, res) => {
+  try {
+    const data = await operator.tolakPermohonan(
+      req.params.id,
+      req.body?.catatan_operator || "",
+      req.user.nama || req.user.username
+    );
+    res.json({ ok: true, message: "Permohonan ditolak.", data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
 // GET /api/operator/paket - Daftar paket langganan yang tersedia
 router.get("/paket", async (req, res) => {
   try {

@@ -3,6 +3,7 @@
 
 let allIsp = [];
 let allPaketIsp = [];
+let allPermohonanIsp = [];
 let _kredensialTerakhir = null;
 
 function escIsp(str) {
@@ -46,7 +47,7 @@ function statusIsp(t) {
 }
 
 async function initKelolaIspPage() {
-  await Promise.all([muatPaketIsp(), muatKelolaIsp()]);
+  await Promise.all([muatPaketIsp(), muatKelolaIsp(), muatPermohonanIsp()]);
 }
 
 async function muatPaketIsp() {
@@ -61,7 +62,7 @@ async function muatPaketIsp() {
 function opsiPaketIsp(selected) {
   const list = allPaketIsp || [];
   if (!list.length) {
-    return `<option value="basic">Basic</option><option value="standard">Standard</option><option value="premium">Premium</option>`;
+    return `<option value="standard">Standard</option><option value="premium">Premium</option>`;
   }
   return list
     .map(
@@ -266,7 +267,7 @@ function bukaFormIspBaru() {
           <div class="col-6 col-md-3">
             <label class="form-label">Paket</label>
             <select id="isp-paket" class="form-select" onchange="onPaketIspChange()">
-              ${opsiPaketIsp("basic")}
+              ${opsiPaketIsp("standard")}
             </select>
             <small class="text-muted-custom d-block mt-1" id="isp-paket-hint"></small>
           </div>
@@ -391,6 +392,105 @@ async function resetPasswordIsp(id) {
       username: res.kredensial?.username || "",
       password: res.kredensial?.password || "",
     });
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ================= PERMOHONAN LANGGANAN ISP =================
+async function muatPermohonanIsp() {
+  const box = document.getElementById("permohonan-list");
+  try {
+    const res = await apiFetch("/api/operator/permohonan");
+    allPermohonanIsp = Array.isArray(res.data) ? res.data : [];
+    renderPermohonanIsp();
+  } catch (err) {
+    if (box) box.innerHTML = `<div class="small text-rose">Gagal memuat: ${escIsp(err.message)}</div>`;
+  }
+}
+
+function renderPermohonanIsp() {
+  const box = document.getElementById("permohonan-list");
+  const badge = document.getElementById("permohonan-badge");
+  if (!box) return;
+
+  const menunggu = allPermohonanIsp.filter((x) => x.status === "Baru" || x.status === "Diproses");
+  if (badge) badge.textContent = `${menunggu.length} menunggu`;
+
+  if (!allPermohonanIsp.length) {
+    box.innerHTML = `<div class="small text-muted-custom py-2"><i class="bi bi-check2-circle me-1"></i>Belum ada permohonan.</div>`;
+    return;
+  }
+
+  box.innerHTML = allPermohonanIsp
+    .slice(0, 20)
+    .map((p) => {
+      const warna =
+        p.status === "Disetujui"
+          ? "bg-emerald-soft text-emerald"
+          : p.status === "Ditolak"
+          ? "bg-rose-soft text-rose"
+          : p.status === "Diproses"
+          ? "bg-amber-soft text-amber"
+          : "bg-primary-soft text-primary";
+      const aksi =
+        p.status === "Baru" || p.status === "Diproses"
+          ? `<div class="d-flex gap-1 flex-wrap">
+               <button type="button" class="btn btn-sm btn-primary-solid" onclick="setujuiPermohonanIsp(${p.id})">
+                 <i class="bi bi-check2 me-1"></i>Setujui
+               </button>
+               <button type="button" class="btn btn-sm btn-rose-soft" onclick="tolakPermohonanIsp(${p.id})">
+                 <i class="bi bi-x-lg me-1"></i>Tolak
+               </button>
+             </div>`
+          : "";
+
+      return `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom-subtle">
+        <div class="min-w-0">
+          <div class="fw-700">${escIsp(p.nama_isp)}
+            <span class="badge ${warna} ms-1">${escIsp(p.status)}</span>
+          </div>
+          <div class="small text-muted-custom mono-num">${escIsp(p.email)} • ${escIsp(p.no_hp)} • ${tglIsp(p.created_at)}</div>
+          ${p.alamat ? `<div class="small text-muted-custom">${escIsp(p.alamat)}</div>` : ""}
+          ${p.pesan ? `<div class="small text-muted-custom fst-italic">&ldquo;${escIsp(p.pesan)}&rdquo;</div>` : ""}
+          ${p.catatan_operator ? `<div class="small text-rose">Catatan: ${escIsp(p.catatan_operator)}</div>` : ""}
+        </div>
+        ${aksi}
+      </div>`;
+    })
+    .join("");
+}
+
+async function setujuiPermohonanIsp(id) {
+  if (!confirm("Setujui permohonan ini? Akun ISP dibuat dengan paket Standard selama 1 bulan.")) return;
+  try {
+    const res = await apiFetch(`/api/operator/permohonan/${id}/setujui`, {
+      method: "POST",
+      body: JSON.stringify({ paket: "standard", bulan: 1 }),
+    });
+    await Promise.all([muatPermohonanIsp(), muatKelolaIsp()]);
+    tampilkanKredensialIsp({
+      judul: "ISP Disetujui",
+      namaIsp: res.data?.nama_isp || "-",
+      noHp: res.data?.no_wa_cs || "",
+      username: res.kredensial?.username || "",
+      password: res.kredensial?.password || "",
+    });
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function tolakPermohonanIsp(id) {
+  const catatan = prompt("Alasan penolakan (opsional):", "");
+  if (catatan === null) return;
+  try {
+    await apiFetch(`/api/operator/permohonan/${id}/tolak`, {
+      method: "POST",
+      body: JSON.stringify({ catatan_operator: catatan }),
+    });
+    showToast("Permohonan ditolak.");
+    await muatPermohonanIsp();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -775,3 +875,6 @@ window.bukaHapusIsp = bukaHapusIsp;
 window.konfirmasiHapusIsp = konfirmasiHapusIsp;
 window.onPaketIspChange = onPaketIspChange;
 window.simpanPaketIsp = simpanPaketIsp;
+window.muatPermohonanIsp = muatPermohonanIsp;
+window.setujuiPermohonanIsp = setujuiPermohonanIsp;
+window.tolakPermohonanIsp = tolakPermohonanIsp;

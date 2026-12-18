@@ -91,12 +91,23 @@ async function ensurePaketSchema() {
        WHERE t.paket_id IS NULL
          AND LOWER(pk.kode) = LOWER(COALESCE(NULLIF(TRIM(t.paket), ''), 'basic'))
     `);
-    // Sisa yang belum punya paket dianggap Basic.
+    // Sisa yang belum punya paket dianggap paket aktif pertama.
     await db.query(`
       UPDATE tenants
-         SET paket_id = (SELECT id FROM paket_langganan WHERE kode = 'basic' LIMIT 1)
+         SET paket_id = (SELECT id FROM paket_langganan WHERE aktif IS NOT FALSE ORDER BY urutan ASC, id ASC LIMIT 1)
        WHERE paket_id IS NULL
     `);
+
+    // Hanya dua paket yang dijual: Standard dan Premium.
+    // Basic dipertahankan sebagai baris arsip (nonaktif) agar data lama tetap valid,
+    // dan seluruh tenant-nya dipindahkan ke Standard.
+    await db.query(`
+      UPDATE tenants
+         SET paket_id = (SELECT id FROM paket_langganan WHERE kode = 'standard' LIMIT 1),
+             paket = 'Standard'
+       WHERE paket_id = (SELECT id FROM paket_langganan WHERE kode = 'basic' LIMIT 1)
+    `);
+    await db.query(`UPDATE paket_langganan SET aktif = FALSE WHERE kode = 'basic'`);
   })().catch((err) => {
     schemaReady = null;
     throw err;
@@ -131,8 +142,10 @@ async function getPaketTenant(tenantId) {
     [Number(tenantId)]
   );
   if (res.rows.length > 0) return res.rows[0];
-  // Fallback aman: perlakukan sebagai Basic.
-  const dasar = await db.query("SELECT * FROM paket_langganan WHERE kode = 'basic' LIMIT 1");
+  // Fallback aman: paket aktif pertama.
+  const dasar = await db.query(
+    "SELECT * FROM paket_langganan WHERE aktif IS NOT FALSE ORDER BY urutan ASC, id ASC LIMIT 1"
+  );
   return dasar.rows[0] || null;
 }
 
