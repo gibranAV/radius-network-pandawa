@@ -985,7 +985,20 @@ function closeBillingForm() {
   closeInlineForm("billing-form-container");
 }
 
+// Kunci re-entry agar klik ganda tidak memproses pelunasan dua kali.
+let _lunasProses = false;
+
 async function tandaiLunasCepat(pelangganId) {
+  if (_lunasProses) return;
+  _lunasProses = true;
+  try {
+    await _tandaiLunasCepat(pelangganId);
+  } finally {
+    _lunasProses = false;
+  }
+}
+
+async function _tandaiLunasCepat(pelangganId) {
   const r = allBillingData.find((x) => Number(x.pelanggan_id) === Number(pelangganId));
   if (!r) return;
 
@@ -1034,6 +1047,7 @@ async function tandaiLunasCepat(pelangganId) {
         tgl_anniversary: nextAnniv,
         nominal: r.nominal,
         status_bayar: "Lunas",
+        aksi_bayar: true,
         catat_keuangan: true,
         metode_bayar: "Transfer / Tunai",
         no_invoice: generateNomorInvoice(),

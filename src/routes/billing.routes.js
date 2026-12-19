@@ -642,6 +642,34 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
     const statusSebelumnyaRaw = existing ? String(existing.status_bayar || '').trim() : '';
     const wasLunas = statusSebelumnyaRaw.toLowerCase() === 'lunas';
     const nominalSebelumnya = existing ? Number(existing.total_tagihan ?? existing.nominal ?? 0) : nominalBersih;
+
+    // Pengaman klik ganda: aksi pelunasan hanya boleh diproses sekali.
+    // Klaim dilakukan dengan UPDATE atomik sehingga dua permintaan yang
+    // masuk bersamaan tidak bisa sama-sama mencatat pembayaran.
+    const aksiBayar = req.body.aksi_bayar === true;
+    if (aksiBayar && existing) {
+      if (wasLunas) {
+        return res.json({
+          ok: true,
+          sudahLunas: true,
+          message: 'Tagihan ini sudah lunas. Tidak ada perubahan yang dicatat.',
+        });
+      }
+      const klaim = await db.query(
+        `UPDATE billing_pelanggan SET updated_at_ms = $2
+          WHERE id = $1 AND UPPER(COALESCE(status_bayar, '')) <> 'LUNAS'
+          RETURNING id`,
+        [existing.id, nowStamp]
+      );
+      if (klaim.rowCount === 0) {
+        return res.json({
+          ok: true,
+          sudahLunas: true,
+          message: 'Tagihan ini sudah lunas. Tidak ada perubahan yang dicatat.',
+        });
+      }
+    }
+
     let lastTrxId = existing ? String(existing.last_trx_id || '').trim() : '';
     const noInvoice =
       String(req.body.no_invoice || '').trim() ||
