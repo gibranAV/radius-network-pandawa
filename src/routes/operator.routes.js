@@ -19,6 +19,24 @@ router.get("/permohonan", async (req, res) => {
   }
 });
 
+router.post("/permohonan/bersihkan", async (req, res) => {
+  try {
+    const hasil = await operator.bersihkanPermohonanSelesai();
+    res.json({ ok: true, message: `${hasil.dihapus} permohonan yang sudah diproses dibersihkan.`, data: hasil });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
+router.delete("/permohonan/:id", async (req, res) => {
+  try {
+    const data = await operator.hapusPermohonan(req.params.id);
+    res.json({ ok: true, message: `Permohonan ${data.nama_isp} dihapus.`, data });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: pesanAman(err) });
+  }
+});
+
 router.post("/permohonan/:id/setujui", async (req, res) => {
   try {
     const hasil = await operator.setujuiPermohonan(

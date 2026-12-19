@@ -740,6 +740,24 @@ async function tolakPermohonan(id, catatan, operatorName = "") {
   return res.rows[0];
 }
 
+async function hapusPermohonan(id) {
+  await ensureOperatorSchema();
+  const res = await db.query(
+    "DELETE FROM tenant_requests WHERE id = $1 RETURNING id, nama_isp, status",
+    [Number(id)]
+  );
+  if (res.rows.length === 0) throw new Error("Permohonan tidak ditemukan.");
+  return res.rows[0];
+}
+
+async function bersihkanPermohonanSelesai() {
+  await ensureOperatorSchema();
+  const res = await db.query(
+    "DELETE FROM tenant_requests WHERE status IN ('Disetujui', 'Ditolak') RETURNING id"
+  );
+  return { dihapus: res.rowCount };
+}
+
 module.exports = {
   ensureOperatorSchema,
   daftarTenant,
@@ -758,6 +776,8 @@ module.exports = {
   daftarPermohonan,
   setujuiPermohonan,
   tolakPermohonan,
+  hapusPermohonan,
+  bersihkanPermohonanSelesai,
   generatePassword,
   validasiEmail,
 };

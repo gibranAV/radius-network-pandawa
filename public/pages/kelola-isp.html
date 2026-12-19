@@ -32,7 +32,12 @@
                     <small class="text-muted-custom">Pengajuan dari calon ISP lewat form publik</small>
                 </div>
             </div>
-            <span class="badge bg-subtle text-muted-custom mono-num" id="permohonan-badge">0 menunggu</span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-subtle text-muted-custom mono-num" id="permohonan-badge">0 menunggu</span>
+                <button type="button" class="btn btn-sm btn-subtle" onclick="bersihkanPermohonanIsp()">
+                    <i class="bi bi-eraser"></i><span class="d-none d-sm-inline ms-1">Bersihkan Selesai</span>
+                </button>
+            </div>
         </div>
         <div id="permohonan-list">
             <div class="small text-muted-custom py-2">Memuat permohonan...</div>

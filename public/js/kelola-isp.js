@@ -433,17 +433,22 @@ function renderPermohonanIsp() {
           : p.status === "Diproses"
           ? "bg-amber-soft text-amber"
           : "bg-primary-soft text-primary";
-      const aksi =
-        p.status === "Baru" || p.status === "Diproses"
-          ? `<div class="d-flex gap-1 flex-wrap">
-               <button type="button" class="btn btn-sm btn-primary-solid" onclick="setujuiPermohonanIsp(${p.id})">
-                 <i class="bi bi-check2 me-1"></i>Setujui
-               </button>
-               <button type="button" class="btn btn-sm btn-rose-soft" onclick="tolakPermohonanIsp(${p.id})">
-                 <i class="bi bi-x-lg me-1"></i>Tolak
-               </button>
-             </div>`
-          : "";
+      const aksi = `
+        <div class="d-flex gap-1 flex-wrap">
+          ${
+            p.status === "Baru" || p.status === "Diproses"
+              ? `<button type="button" class="btn btn-sm btn-primary-solid" onclick="setujuiPermohonanIsp(${p.id})">
+                   <i class="bi bi-check2 me-1"></i>Setujui
+                 </button>
+                 <button type="button" class="btn btn-sm btn-rose-soft" onclick="tolakPermohonanIsp(${p.id})">
+                   <i class="bi bi-x-lg me-1"></i>Tolak
+                 </button>`
+              : ""
+          }
+          <button type="button" class="btn btn-sm btn-subtle" title="Hapus permohonan" onclick="hapusPermohonanIsp(${p.id})">
+            <i class="bi bi-trash3"></i>
+          </button>
+        </div>`;
 
       return `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom-subtle">
         <div class="min-w-0">
@@ -524,6 +529,33 @@ function salinTautanIsp(id, jenis) {
   const q = isp.kode_isp ? `?isp=${encodeURIComponent(isp.kode_isp)}` : "";
   const teks = `${window.location.origin}${jenis === "portal" ? "/portal" : "/"}${q}`;
   salinKeClipboardIsp(teks, jenis === "portal" ? "Link portal pelanggan" : "Link login ISP");
+}
+
+async function hapusPermohonanIsp(id) {
+  const p = allPermohonanIsp.find((x) => Number(x.id) === Number(id));
+  if (!p) return;
+  if (!confirm(`Hapus permohonan dari ${p.nama_isp}? Akun ISP (jika sudah dibuat) tidak ikut terhapus.`)) return;
+  try {
+    await apiFetch(`/api/operator/permohonan/${id}`, { method: "DELETE" });
+    showToast("Permohonan dihapus.");
+    await muatPermohonanIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function bersihkanPermohonanIsp() {
+  if (!confirm("Hapus semua permohonan berstatus Disetujui dan Ditolak?")) return;
+  try {
+    const res = await apiFetch("/api/operator/permohonan/bersihkan", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    showToast(res.message || "Permohonan dibersihkan.");
+    await muatPermohonanIsp();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 // ================= TAGIHAN & PEMBAYARAN LANGGANAN =================
@@ -1019,4 +1051,6 @@ window.simpanPaketIsp = simpanPaketIsp;
 window.muatPermohonanIsp = muatPermohonanIsp;
 window.setujuiPermohonanIsp = setujuiPermohonanIsp;
 window.tolakPermohonanIsp = tolakPermohonanIsp;
+window.hapusPermohonanIsp = hapusPermohonanIsp;
+window.bersihkanPermohonanIsp = bersihkanPermohonanIsp;
 window.salinTautanIsp = salinTautanIsp;
