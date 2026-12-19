@@ -7,6 +7,7 @@ const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const { buatPembatasLaju } = require('../middlewares/rateLimit');
 const { pesanKonflik } = require('../services/versi.service');
+const { jagaGanda } = require('../middlewares/jagaGanda');
 
 const router = express.Router();
 
@@ -492,7 +493,7 @@ router.get('/gangguan', async (req, res) => {
   }
 });
 
-router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
+router.post('/gangguan', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), jagaGanda('tiket'), async (req, res) => {
   try {
     const tenantId = req.user.tenant_id;
     const countRes = await db.query('SELECT COALESCE(MAX(id), 0)::int AS max_id FROM tiket_gangguan WHERE tenant_id = $1', [tenantId]);

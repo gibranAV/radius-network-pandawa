@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 const { JWT_SECRET } = require("../middlewares/auth");
 const { buatPembatasLaju } = require("../middlewares/rateLimit");
 const { pesanAman } = require("../middlewares/pesanError");
+const { jagaGanda } = require("../middlewares/jagaGanda");
 const portal = require("../services/portal.service");
 
 const router = express.Router();
@@ -139,7 +140,7 @@ router.get("/gangguan", async (req, res) => {
 });
 
 // POST /api/portal/gangguan - lapor gangguan mandiri
-router.post("/gangguan", batasAksi, async (req, res) => {
+router.post("/gangguan", batasAksi, jagaGanda("portal-tiket"), async (req, res) => {
   try {
     const hasil = await portal.buatTiketGangguan(req.portal, req.body || {});
     res.json({

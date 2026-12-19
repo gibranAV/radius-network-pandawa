@@ -14,6 +14,7 @@ const {
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
+const { jagaGanda } = require('../middlewares/jagaGanda');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1054,7 +1055,7 @@ router.get('/keuangan/cashflow', async (req, res) => {
 });
 
 // POST /api/billing/keuangan/cashflow
-router.post('/keuangan/cashflow', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+router.post('/keuangan/cashflow', requireRole('Super Admin', 'Admin Billing'), jagaGanda('kas-keuangan'), async (req, res) => {
   try {
     await ensureKeuanganSchema();
     const tenantId = req.user.tenant_id;

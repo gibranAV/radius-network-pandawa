@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const db = require("../config/db");
 const waGateway = require("../services/waGateway.service");
+const { jagaGanda } = require("../middlewares/jagaGanda");
 const { requireAuth, requireRole } = require("../middlewares/auth");
 const { requirePermission } = require("../middlewares/permission");
 const { pesanAman } = require("../middlewares/pesanError");
@@ -293,7 +294,7 @@ router.post("/send-single", async (req, res) => {
 });
 
 // POST Masukkan Broadcast Massal ke Antrean Random Delay
-router.post("/blast", async (req, res) => {
+router.post("/blast", jagaGanda("blast"), async (req, res) => {
   try {
     const { targets } = req.body;
     if (!Array.isArray(targets) || targets.length === 0) {

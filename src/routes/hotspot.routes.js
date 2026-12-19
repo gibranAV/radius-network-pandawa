@@ -4,6 +4,7 @@ const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
 const { requireAuth } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
+const { jagaGanda } = require('../middlewares/jagaGanda');
 const { pesanAman } = require('../middlewares/pesanError');
 
 const router = express.Router();
@@ -452,7 +453,7 @@ router.get('/vouchers', requireAuth, requirePermission('sec-hotspot'), async (re
   }
 });
 
-router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'), jagaGanda('voucher'), async (req, res) => {
   try {
     const {
       profile_id,
@@ -645,7 +646,7 @@ router.get('/cashflow', requireAuth, requirePermission('sec-hotspot'), async (re
   }
 });
 
-router.post('/cashflow', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+router.post('/cashflow', requireAuth, requirePermission('sec-hotspot'), jagaGanda('kas-hotspot'), async (req, res) => {
   try {
     const { tanggal, jenis, kategori, nominal, metode_bayar, mitra_agen, batch_referensi, keterangan, pic_admin } = req.body;
     const kodeTrx = `HS-${jenis === 'MASUK' ? 'IN' : 'OUT'}-${Date.now().toString().slice(-6)}`;

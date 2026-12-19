@@ -11,6 +11,7 @@ const crypto = require('../services/crypto.service');
 const portal = require('../services/portal.service');
 const paketService = require('../services/paket.service');
 const { pesanKonflik } = require('../services/versi.service');
+const { jagaGanda } = require('../middlewares/jagaGanda');
 
 // Kredensial pelanggan yang tersimpan terenkripsi dibuka di sini
 // sebelum dikirim ke frontend / dipakai untuk sinkron MikroTik.
@@ -296,7 +297,7 @@ router.delete('/:id/akun-portal', requireRole('Super Admin', 'Admin Billing'), a
 });
 
 // POST /api/pelanggan - Tambah Pelanggan Baru
-router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
+router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), jagaGanda('pelanggan'), async (req, res) => {
   try {
     await ensureBillingSchema();
     const tenantId = req.user.tenant_id;
