@@ -460,6 +460,26 @@ function startCronJobs() {
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pemeriksaan langganan ISP aktif (08:00 WIB)');
+
+  // Sinkronisasi voucher hotspot tiap 2 menit: deteksi voucher mulai dipakai
+  // (aktif), hitung masa berlaku, dan catat penjualan agen secara otomatis.
+  const hsInterval = Math.max(1, Number(process.env.HOTSPOT_SYNC_INTERVAL_MINUTES || 2));
+  cron.schedule(
+    `*/${hsInterval} * * * *`,
+    async () => {
+      try {
+        const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
+        const { syncHotspotCountdown } = require('../routes/hotspot.routes');
+        for (const t of tenants.rows) {
+          await syncHotspotCountdown(t.id);
+        }
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron sinkron voucher hotspot gagal');
+      }
+    },
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info({ hsInterval }, 'Penjadwalan sinkron voucher hotspot aktif');
 }
 
 module.exports = {

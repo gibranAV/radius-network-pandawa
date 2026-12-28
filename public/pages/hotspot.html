@@ -80,11 +80,15 @@
     <!-- CONTAINER FORM INLINE -->
     <div id="hotspot-form-container"></div>
 
-    <!-- NAVIGASI 4 SUB-TAB HOTSPOT -->
+    <!-- NAVIGASI 5 SUB-TAB HOTSPOT -->
     <div class="keu-subtab-bar mb-3">
         <button type="button" class="keu-subtab-btn active" id="hs-tab-voucher" onclick="pindahTabHotspot('voucher')">
             <i class="bi bi-ticket-detailed-fill"></i>
             <span>Voucher & Paket</span>
+        </button>
+        <button type="button" class="keu-subtab-btn" id="hs-tab-agen" onclick="pindahTabHotspot('agen')">
+            <i class="bi bi-people-fill"></i>
+            <span>Agen & Konsinyasi</span>
         </button>
         <button type="button" class="keu-subtab-btn" id="hs-tab-keuangan" onclick="pindahTabHotspot('keuangan')">
             <i class="bi bi-wallet2"></i>
@@ -262,6 +266,54 @@
             class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 mt-3 border-top-subtle">
             <small id="hscf-page-info" class="text-muted-custom fw-600">Menampilkan 0–0 dari 0 transaksi</small>
             <div id="hscf-pagination-controls" class="d-inline-flex flex-wrap align-items-center gap-1"></div>
+        </div>
+    </div>
+
+    <!-- ================= PANEL AGEN LOKAL ================= -->
+    <div id="panel-hs-agen" class="d-none">
+        <div class="surface-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="fw-800 mb-0">Daftar Agen Hotspot</h6>
+                    <small class="text-muted-custom">Pencatatan lokal. Komisi agen Rp1.000 per voucher.</small>
+                </div>
+                <form class="d-flex align-items-center gap-2 flex-nowrap" onsubmit="submitHsAgen(event)">
+                    <input type="text" id="hs-agen-nama" class="form-control form-control-sm" maxlength="100"
+                        placeholder="Nama agen" required style="min-width: 0; flex: 1 1 140px; max-width: 190px;">
+                    <input type="text" id="hs-agen-kontak" class="form-control form-control-sm" maxlength="100"
+                        placeholder="Kontak (opsional)" style="min-width: 0; flex: 1 1 140px; max-width: 190px;">
+                    <button type="submit" class="btn btn-primary-solid btn-sm flex-shrink-0 text-nowrap">Tambah Agen</button>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-modern align-middle mb-0">
+                    <thead><tr><th>Nama</th><th>Kontak</th><th class="text-end">Piutang Konsinyasi</th><th class="text-end">Kas Bersih</th><th class="text-end">Aksi</th></tr></thead>
+                    <tbody id="hs-agen-tbody"><tr><td colspan="5" class="text-center py-3 text-muted-custom">Memuat agen...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="surface-card mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h6 class="fw-800 mb-0">Detail Agen</h6>
+                <button type="button" class="btn btn-subtle btn-sm d-none" id="hs-agen-refresh-detail" onclick="muatDetailAgen()">Refresh Detail</button>
+            </div>
+            <div id="hs-agen-detail"><div class="small text-muted-custom">Pilih agen melalui tombol Detail.</div></div>
+        </div>
+        <div class="surface-card">
+            <h6 class="fw-800 mb-3">Laporan Transaksi Agen</h6>
+            <form class="row g-2 align-items-end mb-3" onsubmit="loadLaporanAgen(event)">
+                <div class="col-6 col-md-2"><label class="form-label small fw-600">Dari</label><input type="date" id="hs-lap-dari" class="form-control form-control-sm"></div>
+                <div class="col-6 col-md-2"><label class="form-label small fw-600">Sampai</label><input type="date" id="hs-lap-sampai" class="form-control form-control-sm"></div>
+                <div class="col-12 col-md-4"><label class="form-label small fw-600">Agen</label><select id="hs-lap-agen" class="form-select form-select-sm"><option value="">Semua Agen</option></select></div>
+                <div class="col-12 col-md-2"><button type="submit" class="btn btn-subtle btn-sm w-100">Tampilkan</button></div>
+            </form>
+            <div class="small text-muted-custom mb-2" id="hs-lap-ringkasan">Belum ada laporan dimuat.</div>
+            <div class="table-responsive">
+                <table class="table table-modern align-middle mb-0">
+                    <thead><tr><th>Waktu</th><th>Agen</th><th>Jenis</th><th>Voucher</th><th class="text-end">Piutang</th><th class="text-end">Kas</th><th>Keterangan</th></tr></thead>
+                    <tbody id="hs-lap-tbody"></tbody>
+                </table>
+            </div>
         </div>
     </div>
 

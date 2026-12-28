@@ -140,12 +140,14 @@ async function initHotspotPage() {
 }
 
 async function refreshSemuaHotspot() {
-  await Promise.all([loadHsProfiles(), loadHsVouchers(), loadHsCashflow(), loadHsSettings()]);
+  const tasks = [loadHsProfiles(), loadHsVouchers(), loadHsCashflow(), loadHsSettings()];
+  if (hsActiveTab === "agen") tasks.push(loadHsAgen());
+  await Promise.all(tasks);
 }
 
 function pindahTabHotspot(tab) {
   hsActiveTab = tab;
-  ["voucher", "keuangan", "tema", "radius"].forEach((t) => {
+  ["voucher", "agen", "keuangan", "tema", "radius"].forEach((t) => {
     const btn = document.getElementById(`hs-tab-${t}`);
     const panel = document.getElementById(`panel-hs-${t}`);
     if (btn) btn.classList.toggle("active", t === tab);
@@ -165,6 +167,9 @@ function pindahTabHotspot(tab) {
     } else if (tab === "keuangan") {
       mainBtn.classList.remove("d-none");
       mainLabel.textContent = "Catat Kas Hotspot";
+    } else if (tab === "agen") {
+      mainBtn.classList.add("d-none");
+      loadHsAgen();
     } else {
       mainBtn.classList.add("d-none");
     }
@@ -282,8 +287,9 @@ function openHsProfileForm() {
             <input type="text" id="hsp-nama-profil" class="form-control mono-num" placeholder="HS-3JAM-2K" required>
           </div>
           <div class="col-6 col-md-2">
-            <label class="form-label small fw-600">Durasi (Menit) *</label>
-            <input type="number" id="hsp-durasi" class="form-control mono-num" value="180" min="1" required>
+            <label class="form-label small fw-600" for="hsp-durasi">Durasi *</label>
+            <input type="text" id="hsp-durasi" class="form-control mono-num" value="3h" placeholder="30m, 1h, 1d" required>
+            <div class="form-text">Contoh: 30m, 1h, 1d</div>
           </div>
           <div class="col-6 col-md-2">
             <label class="form-label small fw-600">Rate Limit *</label>
@@ -339,12 +345,24 @@ function perbaruiInfoTethering() {
   }
 }
 
+function parseDurasiMenit(value) {
+  const match = /^(\d+)([mhd])$/i.exec(value.trim());
+  if (!match) return null;
+  const menit = Number(match[1]) * { m: 1, h: 60, d: 1440 }[match[2].toLowerCase()];
+  return Number.isSafeInteger(menit) && menit > 0 && menit <= 2147483647 ? menit : null;
+}
+
 async function submitHsProfile(e) {
   e.preventDefault();
+  const durasi = parseDurasiMenit(document.getElementById("hsp-durasi").value);
+  if (durasi === null) {
+    alert("Durasi harus berupa bilangan bulat positif dengan satuan m, h, atau d (contoh: 30m, 1h, 1d).");
+    return;
+  }
   const payload = {
     nama_tampil: document.getElementById("hsp-nama-tampil").value,
     nama_profil: document.getElementById("hsp-nama-profil").value,
-    durasi_menit: document.getElementById("hsp-durasi").value,
+    durasi_menit: durasi,
     rate_limit: document.getElementById("hsp-rate").value,
     harga_jual: document.getElementById("hsp-harga").value,
     komisi_mitra: document.getElementById("hsp-komisi").value,
@@ -380,14 +398,23 @@ async function hapusHsProfile(id, nama) {
 // =========================================================================
 // 3. GENERATOR & DAFTAR VOUCHER
 // =========================================================================
-function openHsGenerateForm() {
+async function openHsGenerateForm() {
   if (hsProfilesList.length === 0) {
     alert("Buat minimal 1 Profil Paket Voucher terlebih dahulu sebelum generate kode voucher.");
     openHsProfileForm();
     return;
   }
 
+  let agenList = [];
+  try {
+    const res = await apiFetch("/api/hotspot-agen/agen");
+    agenList = Array.isArray(res.data) ? res.data : [];
+  } catch (_) {}
+
   const options = hsProfilesList.map((p) => `<option value="${p.id}">${escapeHtml(p.nama_tampil)} (${formatDurasiMenit(p.durasi_menit)} - ${formatRupiahHs(p.harga_jual)})</option>`).join("");
+  const agenOptions =
+    `<option value="">Admin / Eceran (Tanpa Agen)</option>` +
+    agenList.map((a) => `<option value="${Number(a.id)}">${escapeHtml(a.nama)}</option>`).join("");
 
   const container = document.getElementById("hotspot-form-container");
   container.innerHTML = `
@@ -431,9 +458,17 @@ function openHsGenerateForm() {
           </div>
           <div class="col-12 col-md-4">
             <label class="form-label small fw-600">Distribusi Mitra / Warung Agen</label>
-            <input type="text" id="hsg-mitra" class="form-control" value="Eceran / Langsung" placeholder="Nama warung / agen">
+            <select id="hsg-agen" class="form-select" onchange="toggleKasGenerateAgen()">${agenOptions}</select>
+            <div class="form-text small" id="hsg-agen-note">Pilih agen agar voucher otomatis masuk daftar agen tersebut.</div>
           </div>
-          <div class="col-12 col-md-4 d-flex align-items-end">
+          <div class="col-12 col-md-4 d-none" id="hsg-skema-wrap">
+            <label class="form-label small fw-600">Skema Agen</label>
+            <select id="hsg-skema" class="form-select">
+              <option value="KONSINYASI">Konsinyasi (setor setelah terjual)</option>
+              <option value="BELI_PUTUS">Beli Putus (bayar saat ambil)</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-4 d-flex align-items-end" id="hsg-kas-wrap">
             <div class="form-check mb-2">
               <input class="form-check-input" type="checkbox" id="hsg-kas">
               <label class="form-check-label small fw-600" for="hsg-kas">
@@ -452,6 +487,24 @@ function openHsGenerateForm() {
     </div>`;
 }
 
+function toggleKasGenerateAgen() {
+  const agen = document.getElementById("hsg-agen")?.value || "";
+  const wrap = document.getElementById("hsg-kas-wrap");
+  const skema = document.getElementById("hsg-skema-wrap");
+  const kas = document.getElementById("hsg-kas");
+  const note = document.getElementById("hsg-agen-note");
+  if (agen) {
+    if (wrap) wrap.classList.add("d-none");
+    if (skema) skema.classList.remove("d-none");
+    if (kas) kas.checked = false;
+    if (note) note.textContent = "Voucher otomatis masuk daftar agen. Konsinyasi: kas dicatat saat setoran; Beli Putus: kas dicatat saat ambil.";
+  } else {
+    if (wrap) wrap.classList.remove("d-none");
+    if (skema) skema.classList.add("d-none");
+    if (note) note.textContent = "Pilih agen agar voucher otomatis masuk daftar agen tersebut.";
+  }
+}
+
 async function submitHsGenerate(e) {
   e.preventDefault();
   const btn = document.getElementById("btn-submit-generate");
@@ -460,6 +513,7 @@ async function submitHsGenerate(e) {
     btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Membuat Voucher...`;
   }
 
+  const agenId = document.getElementById("hsg-agen")?.value || "";
   const payload = {
     profile_id: document.getElementById("hsg-profile").value,
     jumlah: document.getElementById("hsg-qty").value,
@@ -467,7 +521,8 @@ async function submitHsGenerate(e) {
     prefix: document.getElementById("hsg-prefix").value,
     mode_login: document.getElementById("hsg-mode").value,
     jenis_karakter: document.getElementById("hsg-chars").value,
-    mitra_agen: document.getElementById("hsg-mitra").value,
+    agen_id: agenId || null,
+    skema: agenId ? document.getElementById("hsg-skema")?.value || "KONSINYASI" : null,
     catat_kas_langsung: document.getElementById("hsg-kas").checked,
   };
 
@@ -486,7 +541,11 @@ async function submitHsGenerate(e) {
   }
 
   tutupHsInlineForm();
-  await Promise.all([loadHsVouchers(), loadHsCashflow()]);
+  await Promise.all([
+    loadHsVouchers(),
+    loadHsCashflow(),
+    typeof loadHsAgen === "function" ? loadHsAgen() : Promise.resolve(),
+  ]);
 }
 
 async function loadHsVouchers() {
@@ -1146,4 +1205,295 @@ function downloadTemplateHotspotHTML() {
   a.download = "login.html";
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// =========================================================================
+// AGEN HOTSPOT LOKAL
+// =========================================================================
+let hsAgenList = [];
+let hsAgenVouchers = [];
+let hsAgenDetailId = null;
+let hsAgenDetail = null;
+let hsAgenVoucherPage = 1;
+let hsAgenTrxPage = 1;
+const hsAgenPageSize = 25;
+
+async function loadHsAgen() {
+  try {
+    const agenRes = await apiFetch("/api/hotspot-agen/agen");
+    hsAgenList = agenRes.data || [];
+  } catch (err) {
+    showToast(err.message || "Gagal memuat data agen.", "error");
+    return;
+  }
+  renderHsAgenTable();
+  renderHsAgenSelects();
+  loadLaporanAgen();
+}
+
+function renderHsAgenTable() {
+  const tbody = document.getElementById("hs-agen-tbody");
+  if (!tbody) return;
+  if (hsAgenList.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-3 text-muted-custom">Belum ada agen.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = hsAgenList.map((a) => `
+    <tr>
+      <td class="fw-700">${escapeHtml(a.nama)}</td>
+      <td>${escapeHtml(a.kontak || "-")}</td>
+      <td class="text-end mono-num">${formatRupiahHs(a.saldo_piutang)}</td>
+      <td class="text-end mono-num">${formatRupiahHs(a.kas_bersih)}</td>
+      <td class="text-end"><button type="button" class="btn btn-subtle btn-sm" onclick="bukaDetailAgen(${Number(a.id)})">Detail</button></td>
+    </tr>`).join("");
+}
+
+function renderHsAgenSelects() {
+  const lapAgent = document.getElementById("hs-lap-agen");
+  const agentOptions = hsAgenList.map((a) => `<option value="${Number(a.id)}">${escapeHtml(a.nama)}</option>`).join("");
+  if (lapAgent) {
+    const prev = lapAgent.value;
+    lapAgent.innerHTML = `<option value="">Semua Agen</option>` + agentOptions;
+    if (hsAgenList.some((a) => String(a.id) === prev)) lapAgent.value = prev;
+  }
+}
+
+async function submitHsAgen(e) {
+  e.preventDefault();
+  const namaEl = document.getElementById("hs-agen-nama");
+  const kontakEl = document.getElementById("hs-agen-kontak");
+  try {
+    await apiFetch("/api/hotspot-agen/agen", {
+      method: "POST",
+      body: JSON.stringify({ nama: namaEl.value, kontak: kontakEl.value }),
+    });
+    namaEl.value = "";
+    kontakEl.value = "";
+    showToast("Agen berhasil ditambahkan.", "success");
+    await loadHsAgen();
+  } catch (err) {
+    showToast(err.message || "Gagal menambah agen.", "error");
+  }
+}
+
+async function bukaDetailAgen(id) {
+  hsAgenDetailId = Number(id);
+  hsAgenVoucherPage = 1;
+  hsAgenTrxPage = 1;
+  await muatDetailAgen();
+}
+
+async function muatDetailAgen() {
+  if (!hsAgenDetailId) return;
+  const refreshBtn = document.getElementById("hs-agen-refresh-detail");
+  if (refreshBtn) refreshBtn.classList.remove("d-none");
+  try {
+    const res = await apiFetch(`/api/hotspot-agen/agen/${hsAgenDetailId}`);
+    hsAgenDetail = res.data;
+    renderHsAgenDetail();
+  } catch (err) {
+    showToast(err.message || "Gagal memuat detail agen.", "error");
+  }
+}
+
+function labelJenisAgen(jenis) {
+  return {
+    ALOKASI: "Alokasi",
+    PENJUALAN: "Penjualan",
+    SETORAN: "Setoran",
+    RETUR: "Retur",
+  }[jenis] || jenis;
+}
+
+function pindahHalamanAgen(jenis, page) {
+  if (jenis === "voucher") hsAgenVoucherPage = page;
+  else hsAgenTrxPage = page;
+  renderHsAgenDetail();
+}
+
+function paginationAgen(jenis, page, total) {
+  const pages = Math.max(1, Math.ceil(total / hsAgenPageSize));
+  return `<div class="d-flex justify-content-between align-items-center gap-2 my-2 small">
+    <span>Halaman ${page} / ${pages} &bull; ${total} data</span>
+    <div><button type="button" class="btn btn-subtle btn-sm me-1" onclick="pindahHalamanAgen('${jenis}', ${page - 1})" ${page <= 1 ? "disabled" : ""}>Sebelumnya</button><button type="button" class="btn btn-subtle btn-sm" onclick="pindahHalamanAgen('${jenis}', ${page + 1})" ${page >= pages ? "disabled" : ""}>Berikutnya</button></div>
+  </div>`;
+}
+
+function renderHsAgenDetail() {
+  const box = document.getElementById("hs-agen-detail");
+  if (!box || !hsAgenDetail) return;
+  const { agen, vouchers, transaksi } = hsAgenDetail;
+  hsAgenVoucherPage = Math.max(1, Math.min(hsAgenVoucherPage, Math.ceil(vouchers.length / hsAgenPageSize) || 1));
+  hsAgenTrxPage = Math.max(1, Math.min(hsAgenTrxPage, Math.ceil(transaksi.length / hsAgenPageSize) || 1));
+  const saldo = transaksi.reduce((sum, t) => sum + Number(t.piutang), 0);
+  const kas = transaksi.reduce((sum, t) => sum + Number(t.kas), 0);
+  const saldoTeks = saldo < 0 ? `Kredit ${formatRupiahHs(Math.abs(saldo))}` : formatRupiahHs(saldo);
+
+  const voucherRows = vouchers.length
+    ? vouchers.slice((hsAgenVoucherPage - 1) * hsAgenPageSize, hsAgenVoucherPage * hsAgenPageSize).map((v) => {
+        const status = v.retur_at
+          ? `<span class="badge bg-rose-soft text-rose">Retur</span>`
+          : v.terjual_at
+            ? `<span class="badge bg-emerald-soft text-emerald">Terjual</span>`
+            : `<span class="badge bg-primary-soft text-link-blue">Tersedia</span>`;
+        const actions = v.retur_at
+          ? "-"
+          : `${!v.terjual_at ? `<button type="button" class="btn btn-subtle btn-sm me-1" onclick="catatPenjualanAgen(${Number(v.id)})">Catat Jual</button>` : ""}<button type="button" class="btn btn-act-del btn-sm" onclick="catatReturAgen(${Number(v.id)})">Retur</button>`;
+        return `<tr>
+          <td class="mono-num">${escapeHtml(v.username)}</td>
+          <td>${escapeHtml(v.nama_profil)}</td>
+          <td>${v.jenis === "BELI_PUTUS" ? "Beli Putus" : "Konsinyasi"}</td>
+          <td class="text-end mono-num">${formatRupiahHs(v.harga)}</td>
+          <td>${status}</td>
+          <td class="text-end">${actions}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="6" class="text-center py-3 text-muted-custom">Belum ada voucher dialokasikan.</td></tr>`;
+
+  const trxRows = transaksi.length
+    ? transaksi.slice((hsAgenTrxPage - 1) * hsAgenPageSize, hsAgenTrxPage * hsAgenPageSize).map((t) => {
+        const voucher = vouchers.find((v) => Number(v.id) === Number(t.alokasi_id));
+        return `<tr>
+          <td class="small">${escapeHtml(new Date(t.created_at).toLocaleString("id-ID"))}</td>
+          <td>${escapeHtml(labelJenisAgen(t.jenis))}</td>
+          <td class="mono-num">${escapeHtml(voucher ? voucher.username : "-")}</td>
+          <td class="text-end mono-num">${formatRupiahHs(t.piutang)}</td>
+          <td class="text-end mono-num">${formatRupiahHs(t.kas)}</td>
+          <td class="small">${escapeHtml(t.keterangan || "-")}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="6" class="text-center py-3 text-muted-custom">Belum ada transaksi.</td></tr>`;
+
+  box.innerHTML = `
+    <div class="mb-3">
+      <div class="fw-800">${escapeHtml(agen.nama)}</div>
+      <div class="small text-muted-custom mb-2">${escapeHtml(agen.kontak || "Tanpa kontak")}</div>
+      <div class="small">
+        Piutang Konsinyasi: <strong class="mono-num">${saldoTeks}</strong> &bull;
+        Kas Bersih: <strong class="mono-num">${formatRupiahHs(kas)}</strong>
+      </div>
+    </div>
+    <form class="row g-2 align-items-end mb-3" onsubmit="submitSetoranAgen(event)">
+      <div class="col-12 col-md-3">
+        <label class="form-label small fw-600">Nominal Setoran (Rp)</label>
+        <input type="number" id="hs-setor-nominal" class="form-control form-control-sm mono-num" min="1" step="1" required>
+      </div>
+      <div class="col-12 col-md-5">
+        <label class="form-label small fw-600">Keterangan</label>
+        <input type="text" id="hs-setor-ket" class="form-control form-control-sm" maxlength="500">
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="submit" class="btn btn-subtle btn-sm w-100">Catat Setoran</button>
+      </div>
+      <div class="col-12 small text-muted-custom">Setoran boleh sebagian; kelebihan setoran dicatat sebagai kredit agen.</div>
+    </form>
+    <h6 class="fw-800 small mb-2">Voucher Agen</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-modern align-middle mb-0">
+        <thead><tr><th>Kode</th><th>Paket</th><th>Skema</th><th class="text-end">Harga</th><th>Status</th><th class="text-end">Aksi</th></tr></thead>
+        <tbody>${voucherRows}</tbody>
+      </table>
+    </div>
+    ${paginationAgen("voucher", hsAgenVoucherPage, vouchers.length)}
+    <h6 class="fw-800 small mb-2">Riwayat Transaksi</h6>
+    <div class="table-responsive">
+      <table class="table table-modern align-middle mb-0">
+        <thead><tr><th>Waktu</th><th>Jenis</th><th>Voucher</th><th class="text-end">Piutang</th><th class="text-end">Kas</th><th>Keterangan</th></tr></thead>
+        <tbody>${trxRows}</tbody>
+      </table>
+    </div>
+    ${paginationAgen("transaksi", hsAgenTrxPage, transaksi.length)}`;
+}
+
+async function submitSetoranAgen(e) {
+  e.preventDefault();
+  const nominal = Number(document.getElementById("hs-setor-nominal").value);
+  const keterangan = document.getElementById("hs-setor-ket").value;
+  if (!Number.isSafeInteger(nominal) || nominal < 1) {
+    showToast("Nominal setoran tidak valid.", "warning");
+    return;
+  }
+  try {
+    await apiFetch(`/api/hotspot-agen/agen/${hsAgenDetailId}/setoran`, {
+      method: "POST",
+      body: JSON.stringify({ nominal, keterangan }),
+    });
+    showToast("Setoran berhasil dicatat.", "success");
+    await Promise.all([loadHsAgen(), muatDetailAgen()]);
+  } catch (err) {
+    showToast(err.message || "Gagal mencatat setoran.", "error");
+  }
+}
+
+async function catatPenjualanAgen(alokasiId) {
+  if (!confirm("Catat penjualan manual voucher ini? Komisi agen Rp1.000 per voucher dipertahankan.")) return;
+  try {
+    await apiFetch(`/api/hotspot-agen/agen/${hsAgenDetailId}/penjualan`, {
+      method: "POST",
+      body: JSON.stringify({ alokasi_id: Number(alokasiId) }),
+    });
+    showToast("Penjualan voucher berhasil dicatat.", "success");
+    await Promise.all([loadHsAgen(), muatDetailAgen()]);
+  } catch (err) {
+    showToast(err.message || "Gagal mencatat penjualan.", "error");
+  }
+}
+
+async function catatReturAgen(alokasiId) {
+  const voucher = (hsAgenDetail?.vouchers || []).find((v) => Number(v.id) === Number(alokasiId));
+  const pesan = voucher?.jenis === "BELI_PUTUS"
+    ? "Catat retur beli putus? Kas akan disesuaikan sebagai pengembalian tunai sebesar harga jual dikurangi Rp1.000."
+    : "Catat retur konsinyasi? Piutang/kredit agen akan disesuaikan.";
+  if (!confirm(pesan)) return;
+  const keterangan = prompt("Keterangan retur (opsional):", "") || "";
+  try {
+    await apiFetch(`/api/hotspot-agen/agen/${hsAgenDetailId}/retur`, {
+      method: "POST",
+      body: JSON.stringify({ alokasi_id: Number(alokasiId), keterangan }),
+    });
+    showToast("Retur voucher berhasil dicatat.", "success");
+    await Promise.all([loadHsAgen(), muatDetailAgen()]);
+  } catch (err) {
+    showToast(err.message || "Gagal mencatat retur.", "error");
+  }
+}
+
+async function loadLaporanAgen(e) {
+  if (e) e.preventDefault();
+  const params = new URLSearchParams();
+  const dari = document.getElementById("hs-lap-dari")?.value;
+  const sampai = document.getElementById("hs-lap-sampai")?.value;
+  const agenId = document.getElementById("hs-lap-agen")?.value;
+  if (dari) params.set("dari", dari);
+  if (sampai) params.set("sampai", sampai);
+  if (agenId) params.set("agen_id", agenId);
+  try {
+    const res = await apiFetch(`/api/hotspot-agen/agen/laporan${params.toString() ? `?${params}` : ""}`);
+    const data = res.data || {};
+    const rows = data.transaksi || [];
+    const r = data.ringkasan || {};
+    const summary = document.getElementById("hs-lap-ringkasan");
+    if (summary) {
+      summary.innerHTML = `Voucher terjual: <strong class="mono-num">${Number(r.voucher_terjual) || 0}</strong> &bull;
+        Retur: <strong class="mono-num">${Number(r.voucher_retur) || 0}</strong> &bull;
+        Mutasi Piutang: <strong class="mono-num">${formatRupiahHs(r.piutang)}</strong> &bull;
+        Mutasi Kas: <strong class="mono-num">${formatRupiahHs(r.kas)}</strong>`;
+    }
+    const tbody = document.getElementById("hs-lap-tbody");
+    if (tbody) {
+      tbody.innerHTML = rows.length
+        ? rows.map((t) => `<tr>
+            <td class="small">${escapeHtml(new Date(t.created_at).toLocaleString("id-ID"))}</td>
+            <td>${escapeHtml(t.nama_agen)}</td>
+            <td>${escapeHtml(labelJenisAgen(t.jenis))}</td>
+            <td class="mono-num">${escapeHtml(t.kode_voucher || "-")}</td>
+            <td class="text-end mono-num">${formatRupiahHs(t.piutang)}</td>
+            <td class="text-end mono-num">${formatRupiahHs(t.kas)}</td>
+            <td class="small">${escapeHtml(t.keterangan || "-")}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="7" class="text-center py-3 text-muted-custom">Tidak ada transaksi pada filter ini.</td></tr>`;
+    }
+  } catch (err) {
+    showToast(err.message || "Gagal memuat laporan agen.", "error");
+  }
 }

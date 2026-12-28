@@ -204,6 +204,47 @@ async function sinkronAturanAntiTetheringGlobal(routerCfg, aktif, hotspotInterfa
   return { ok: true, aksi: 'dipasang', jumlah: 1, simulasi: Boolean(pasang.simulated) };
 }
 
+// Tandai voucher agen sebagai TERJUAL otomatis saat voucher mulai aktif/terpakai.
+// Dipanggil oleh syncHotspotCountdown ketika status voucher berubah READY -> AKTIF.
+async function tandaiTerjualAgenOtomatis(tenantId, voucherId) {
+  try {
+    const avRes = await db.query(
+      `SELECT id FROM hotspot_agen_voucher
+        WHERE tenant_id = $1 AND voucher_id = $2
+          AND retur_at IS NULL AND terjual_at IS NULL
+        LIMIT 1`,
+      [tenantId, voucherId]
+    );
+    if (avRes.rows.length === 0) return;
+
+    await db.withTransaction(async (client) => {
+      const lock = await client.query(
+        'SELECT * FROM hotspot_agen_voucher WHERE id = $1 FOR UPDATE',
+        [avRes.rows[0].id]
+      );
+      const row = lock.rows[0];
+      if (!row || row.terjual_at || row.retur_at) return;
+
+      await client.query('UPDATE hotspot_agen_voucher SET terjual_at = NOW() WHERE id = $1', [row.id]);
+      const piutang = row.jenis === 'KONSINYASI' ? Math.max(0, Number(row.harga) - 1000) : 0;
+      await client.query(
+        `INSERT INTO hotspot_agen_transaksi
+           (tenant_id, agen_id, alokasi_id, jenis, piutang, kas, keterangan, dibuat_oleh)
+         VALUES ($1, $2, $3, 'PENJUALAN', $4, 0, $5, 'Sistem (Otomatis)')`,
+        [
+          tenantId,
+          row.agen_id,
+          row.id,
+          piutang,
+          'Terjual otomatis: voucher aktif digunakan pelanggan',
+        ]
+      );
+    });
+  } catch (err) {
+    console.error('[Hotspot Agen Auto-Sold]:', err.message);
+  }
+}
+
 // =========================================================================
 // 2. SINKRONISASI COUNTDOWN VOUCHER (ANTI-BUG FORMAT TANGGAL ROS 7)
 // =========================================================================
@@ -236,6 +277,8 @@ async function syncHotspotCountdown(tenantId = 1) {
              WHERE id = $4 AND status = 'READY'`,
             [String(v.durasi_menit), s['mac-address'] || null, s.address || null, v.id]
           );
+          // Jika voucher berasal dari agen, catat penjualan otomatis
+          await tandaiTerjualAgenOtomatis(tenantId, v.id);
         }
       }
     }
@@ -463,13 +506,14 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
       jenis_karakter,
       mode_login,
       mitra_agen,
+      agen_id,
+      skema,
       catat_kas_langsung,
     } = req.body;
 
     const qty = Math.min(500, Math.max(1, parseInt(jumlah, 10) || 10));
     const len = Math.min(12, Math.max(4, parseInt(panjang_kode, 10) || 6));
     const pref = String(prefix || '').trim().toUpperCase();
-    const agen = String(mitra_agen || 'Eceran / Langsung').trim();
 
     const profRes = await db.query('SELECT * FROM hotspot_profiles WHERE id = $1 AND tenant_id = $2', [
       profile_id,
@@ -480,6 +524,26 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
     }
     const prof = profRes.rows[0];
     const routerCfg = await getRouterUtama(req.user.tenant_id);
+
+    // Distribusi ke agen terdaftar (opsional). Jika dipilih:
+    // voucher otomatis dialokasikan sebagai KONSINYASI ke agen tersebut.
+    let agenRow = null;
+    if (agen_id !== undefined && agen_id !== null && String(agen_id).trim() !== '') {
+      const idAgen = Number(agen_id);
+      if (!Number.isSafeInteger(idAgen) || idAgen < 1) {
+        return res.status(400).json({ ok: false, error: 'Agen tidak valid.' });
+      }
+      const agenRes = await db.query('SELECT * FROM hotspot_agen WHERE tenant_id = $1 AND id = $2', [req.user.tenant_id, idAgen]);
+      if (agenRes.rows.length === 0) {
+        return res.status(400).json({ ok: false, error: 'Agen tidak ditemukan.' });
+      }
+      agenRow = agenRes.rows[0];
+    }
+    const agen = agenRow ? agenRow.nama : String(mitra_agen || 'Eceran / Langsung').trim();
+    const jenisAgen = String(skema || 'KONSINYASI').toUpperCase() === 'BELI_PUTUS' ? 'BELI_PUTUS' : 'KONSINYASI';
+    if (agenRow && Number(prof.harga_jual) < 1000) {
+      return res.status(400).json({ ok: false, error: 'Harga voucher minimal Rp1000 untuk distribusi agen.' });
+    }
 
     const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const batchKode = `BTH-${dateTag}-${genRandomCode(3, 'NUM')}`;
@@ -495,25 +559,73 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
       generated.push({ username: uname, password: pass });
     }
 
-    for (const item of generated) {
-      await db.query(
-        `INSERT INTO hotspot_vouchers
-         (tenant_id, batch_kode, username, password, profile_id, nama_profil, durasi_menit, harga_jual, komisi_mitra, mitra_agen, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'READY')`,
-        [
-          req.user.tenant_id,
-          batchKode,
-          item.username,
-          item.password,
-          prof.id,
-          prof.nama_profil,
-          prof.durasi_menit,
-          prof.harga_jual,
-          prof.komisi_mitra,
-          agen,
-        ]
-      );
+    // Simpan voucher + alokasi konsinyasi agen dalam satu transaksi DB.
+    await db.withTransaction(async (client) => {
+      for (const item of generated) {
+        const ins = await client.query(
+          `INSERT INTO hotspot_vouchers
+           (tenant_id, batch_kode, username, password, profile_id, nama_profil, durasi_menit, harga_jual, komisi_mitra, mitra_agen, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'READY') RETURNING id`,
+          [
+            req.user.tenant_id,
+            batchKode,
+            item.username,
+            item.password,
+            prof.id,
+            prof.nama_profil,
+            prof.durasi_menit,
+            prof.harga_jual,
+            prof.komisi_mitra,
+            agen,
+          ]
+        );
 
+        if (agenRow) {
+          const vId = ins.rows[0].id;
+          const alok = await client.query(
+            `INSERT INTO hotspot_agen_voucher (tenant_id, agen_id, voucher_id, jenis, harga)
+             VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+            [req.user.tenant_id, agenRow.id, vId, jenisAgen, prof.harga_jual]
+          );
+          const net = Math.max(0, Number(prof.harga_jual) - 1000);
+          const kas = jenisAgen === 'BELI_PUTUS' ? net : 0;
+          const trx = await client.query(
+            `INSERT INTO hotspot_agen_transaksi
+               (tenant_id, agen_id, alokasi_id, jenis, piutang, kas, keterangan, dibuat_oleh)
+             VALUES ($1, $2, $3, 'ALOKASI', 0, $4, $5, $6) RETURNING id`,
+            [
+              req.user.tenant_id,
+              agenRow.id,
+              alok.rows[0].id,
+              kas,
+              `Alokasi otomatis dari generate batch ${batchKode} (${prof.nama_profil})`,
+              String(req.user.nama || 'Admin').slice(0, 100),
+            ]
+          );
+
+          // Beli putus: uang diterima saat pengambilan voucher -> catat kas hotspot.
+          if (jenisAgen === 'BELI_PUTUS' && net > 0) {
+            await client.query(
+              `INSERT INTO hotspot_cashflow
+                 (tenant_id, kode_trx, tanggal, jenis, kategori, nominal, metode_bayar, mitra_agen, batch_referensi, keterangan, pic_admin)
+               VALUES ($1, $2, CURRENT_DATE, 'MASUK', 'Penjualan Voucher Agen (Beli Putus)', $3, 'Tunai / Kas', $4, $5, $6, $7)`,
+              [
+                req.user.tenant_id,
+                `AGEN-${trx.rows[0].id}`,
+                net,
+                String(agenRow.nama || '-').slice(0, 100),
+                batchKode,
+                `Pembelian putus voucher ${item.username} oleh agen ${agenRow.nama} (Rp${prof.harga_jual} - komisi Rp1000)`,
+                String(req.user.nama || 'Admin').slice(0, 80),
+              ]
+            );
+          }
+        }
+      }
+    });
+
+    // Sinkronkan voucher ke MikroTik setelah transaksi DB berhasil
+    for (const item of generated) {
       await mt.panggilRestMikrotik(
         'PUT',
         '/ip/hotspot/user',
@@ -527,7 +639,8 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
       );
     }
 
-    if (catat_kas_langsung) {
+    // Catat setoran lunas langsung hanya untuk penjualan eceran/admin (bukan agen)
+    if (catat_kas_langsung && !agenRow) {
       const bersihPerLembar = Math.max(0, Number(prof.harga_jual) - Number(prof.komisi_mitra));
       const totalSetor = bersihPerLembar * qty;
       const kodeTrx = `HS-IN-${Date.now().toString().slice(-6)}`;
@@ -547,7 +660,13 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
       );
     }
 
-    res.json({ ok: true, batch_kode: batchKode, count: generated.length });
+    res.json({
+      ok: true,
+      batch_kode: batchKode,
+      count: generated.length,
+      agen: agenRow ? agenRow.nama : null,
+      mode: agenRow ? jenisAgen : 'LANGSUNG',
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
@@ -555,6 +674,11 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
 
 router.delete('/vouchers/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
+    const related = await db.query('SELECT 1 FROM hotspot_agen_voucher WHERE voucher_id = $1 LIMIT 1', [req.params.id]);
+    if (related.rowCount) {
+      return res.status(409).json({ ok: false, error: 'Voucher memiliki riwayat agen dan tidak dapat dihapus.' });
+    }
+
     const vRes = await db.query('SELECT * FROM hotspot_vouchers WHERE id = $1 AND tenant_id = $2', [
       req.params.id,
       req.user.tenant_id,
@@ -586,6 +710,11 @@ router.delete('/vouchers/:id', requireAuth, requirePermission('sec-hotspot'), as
 
 router.delete('/vouchers/batch/:batchKode', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
   try {
+    const related = await db.query(`SELECT 1 FROM hotspot_agen_voucher av
+      JOIN hotspot_vouchers v ON v.id = av.voucher_id WHERE v.batch_kode = $1 AND v.tenant_id = $2 LIMIT 1`, [req.params.batchKode, req.user.tenant_id]);
+    if (related.rowCount) {
+      return res.status(409).json({ ok: false, error: 'Batch memiliki riwayat agen dan tidak dapat dihapus.' });
+    }
     const vRes = await db.query('SELECT username FROM hotspot_vouchers WHERE batch_kode = $1 AND tenant_id = $2', [
       req.params.batchKode,
       req.user.tenant_id,
@@ -783,4 +912,4 @@ router.put('/settings', requireAuth, requirePermission('sec-hotspot'), async (re
   }
 });
 
-module.exports = { router, ensureHotspotTables, syncHotspotCountdown };
+module.exports = { router, ensureHotspotTables, syncHotspotCountdown, tandaiTerjualAgenOtomatis };
