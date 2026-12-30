@@ -245,6 +245,30 @@ function initSettingsPage() {
     });
   }
 
+  const qrisInput = document.getElementById("set-qris-file");
+  if (qrisInput) {
+    qrisInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (!/^image\//i.test(file.type)) throw new Error("File QRIS harus berupa gambar.");
+        if (file.size > 500 * 1024) throw new Error("Ukuran gambar QRIS melebihi 500 KB.");
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Gagal membaca gambar QRIS."));
+          reader.readAsDataURL(file);
+        });
+        const urlEl = document.getElementById("set-qris-url");
+        if (urlEl) urlEl.value = dataUrl;
+        showToast("Gambar QRIS siap disimpan.");
+      } catch (err) {
+        e.target.value = "";
+        showToast(err.message, "error");
+      }
+    });
+  }
+
   ["set-nama-isp", "set-nama-singkat", "set-subjudul", "set-slogan"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", renderPratinjauPengaturan);
@@ -253,7 +277,55 @@ function initSettingsPage() {
   if (_brandingCache) isiFormPengaturan(_brandingCache);
   else muatPengaturanTenant();
 
+  muatPengaturanPembayaran();
   muatStatusBackup();
+  muatDaftarBackupTenant();
+}
+
+// ================= PENGATURAN PEMBAYARAN =================
+async function muatPengaturanPembayaran() {
+  try {
+    const res = await apiFetch("/api/settings/pembayaran");
+    const d = res.data || {};
+    const set = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v === null || v === undefined ? "" : v;
+    };
+    set("set-rek-bank", d.rekening_bank || "");
+    set("set-rek-nomor", d.rekening_nomor || "");
+    set("set-rek-nama", d.rekening_nama || "");
+    set("set-qris-url", d.qris_url || "");
+    set("set-grace-hari", Number.isFinite(Number(d.grace_hari)) ? Number(d.grace_hari) : 1);
+  } catch (err) {
+    /* abaikan bila belum siap */
+  }
+}
+
+async function simpanPengaturanPembayaran() {
+  const btn = document.getElementById("btn-simpan-pembayaran");
+  const payload = {
+    rekening_bank: document.getElementById("set-rek-bank")?.value.trim() || "",
+    rekening_nomor: document.getElementById("set-rek-nomor")?.value.trim() || "",
+    rekening_nama: document.getElementById("set-rek-nama")?.value.trim() || "",
+    qris_url: document.getElementById("set-qris-url")?.value.trim() || "",
+    grace_hari: Number(document.getElementById("set-grace-hari")?.value || 1),
+  };
+  if (btn) btn.disabled = true;
+  try {
+    const res = await apiFetch("/api/settings/pembayaran", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    const d = res.data || payload;
+    if (window.APP_BRANDING) {
+      window.APP_BRANDING = { ...window.APP_BRANDING, ...d };
+    }
+    showToast(res.message || "Pengaturan pembayaran berhasil disimpan.");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 // ================= BACKUP DATABASE =================
@@ -309,8 +381,68 @@ async function jalankanBackupSekarang() {
   }
 }
 
+async function muatDaftarBackupTenant() {
+  const el = document.getElementById("bkp-tenant-daftar");
+  if (!el) return;
+  try {
+    const res = await apiFetch("/api/settings/backup/tenant/daftar");
+    const rows = res.data || [];
+    if (!rows.length) {
+      el.innerHTML = '<span class="text-muted-custom">Belum ada backup per-ISP.</span>';
+      return;
+    }
+    el.innerHTML =
+      `<div class="fw-700 mb-1">Backup Per-ISP terbaru:</div>` +
+      rows
+        .slice(0, 5)
+        .map(
+          (r) =>
+            `<div class="d-flex justify-content-between gap-2 py-1 border-bottom-subtle">
+              <span class="text-truncate">${String(r.nama || "").replace(/</g, "&lt;")} (${Math.max(1, Math.round((r.ukuran || 0) / 1024))} KB)</span>
+              <a class="text-nowrap" href="/api/settings/backup/tenant/unduh/${encodeURIComponent(r.nama || "")}" target="_blank" rel="noopener">Unduh</a>
+            </div>`
+        )
+        .join("");
+  } catch (_) {}
+}
+
+async function jalankanBackupTenant() {
+  const btn = document.getElementById("btn-backup-tenant");
+  const hasil = document.getElementById("bkp-tenant-hasil");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Memproses...';
+  }
+  try {
+    const res = await apiFetch("/api/settings/backup/tenant", { method: "POST" });
+    showToast(res.message || "Backup data ISP berhasil.");
+    if (hasil) {
+      hasil.classList.remove("d-none");
+      const d = res.data || {};
+      const nama = String(d.nama_file || "").replace(/</g, "&lt;");
+      hasil.innerHTML = `<i class="bi bi-check2-circle text-emerald me-1"></i>Backup ISP dibuat: <code>${nama}</code> (${Number(d.jumlah_baris || 0)} baris, ${d.tabel || 0} tabel)`;
+    }
+    muatDaftarBackupTenant();
+  } catch (err) {
+    showToast(err.message || "Backup ISP gagal.", "error");
+    if (hasil) {
+      hasil.classList.remove("d-none");
+      hasil.innerHTML = `<span class="text-rose"><i class="bi bi-x-circle me-1"></i>${String(err.message || "").replace(/</g, "&lt;")}</span>`;
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-database-down me-1"></i>Backup Data ISP Saya';
+    }
+  }
+}
+
 window.muatStatusBackup = muatStatusBackup;
 window.jalankanBackupSekarang = jalankanBackupSekarang;
+window.jalankanBackupTenant = jalankanBackupTenant;
+window.muatDaftarBackupTenant = muatDaftarBackupTenant;
+window.muatPengaturanPembayaran = muatPengaturanPembayaran;
+window.simpanPengaturanPembayaran = simpanPengaturanPembayaran;
 
 window.muatPengaturanTenant = muatPengaturanTenant;
 window.simpanPengaturanTenant = simpanPengaturanTenant;

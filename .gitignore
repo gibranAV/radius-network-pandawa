@@ -37,6 +37,9 @@ public/js/*.bak
 arsip-backup/
 backup/
 
+# Unggahan file/foto pelanggan (per tenant)
+storage/
+
 # Catatan & Draft Pribadi
 catatan*.md
 draft*.md

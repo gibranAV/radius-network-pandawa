@@ -202,6 +202,13 @@ async function ensureBroadcastTablesAndSeed() {
       ON wa_queue (tenant_id, status, id)
   `);
 
+  // Dukungan media gambar (mis. kwitansi JPEG) pada antrean WA.
+  await db.query(`
+    ALTER TABLE wa_queue
+      ADD COLUMN IF NOT EXISTS media_data TEXT DEFAULT '',
+      ADD COLUMN IF NOT EXISTS media_type VARCHAR(40) DEFAULT ''
+  `);
+
   await db.query(`
     CREATE TABLE IF NOT EXISTS wa_reminder_log (
       id SERIAL PRIMARY KEY,
@@ -502,6 +509,77 @@ async function dispatchSingleMessage(noHpRaw, pesan, tenantId = 1) {
   throw new Error("Mode MANUAL_WAME aktif. Pengiriman otomatis dinonaktifkan.");
 }
 
+function parseDataUrlGambar(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (!m) throw new Error("Format gambar tidak valid (harus data URL JPEG/PNG/WEBP base64).");
+  const mime = m[1].toLowerCase() === "image/jpg" ? "image/jpeg" : m[1].toLowerCase();
+  const buffer = Buffer.from(m[2], "base64");
+  if (!buffer.length) throw new Error("Gambar kosong.");
+  return { mime, buffer };
+}
+
+async function dispatchSingleImage(noHpRaw, imageDataUrl, caption = "", tenantId = 1) {
+  const phone = formatPhoneIndo(noHpRaw);
+  if (!phone) throw new Error("Nomor WhatsApp tidak valid atau kosong.");
+  const { mime, buffer } = parseDataUrlGambar(imageDataUrl);
+
+  const cfg = await getWaSettings(tenantId);
+  const provider = String(cfg.provider || "LINKED_DEVICE").toUpperCase();
+
+  if (provider === "LINKED_DEVICE") {
+    const s = sesiWaTenant(tenantId);
+    if (!s.sock || s.state.status !== "CONNECTED") {
+      throw new Error("Perangkat WA belum tertaut (Disconnected). Silakan scan QR di menu Pengaturan Gateway.");
+    }
+    const jid = `${phone}@s.whatsapp.net`;
+    await s.sock.sendMessage(jid, { image: buffer, mimetype: mime, caption: String(caption || "") });
+    return { ok: true, provider: "LINKED_DEVICE" };
+  }
+
+  if (provider === "FONNTE") {
+    if (!cfg.api_token) throw new Error("API Token Fonnte belum diisi di Pengaturan Gateway.");
+    const url = cfg.api_url?.trim() || "https://api.fonnte.com/send";
+    const form = new FormData();
+    form.append("target", phone);
+    form.append("message", String(caption || ""));
+    form.append("countryCode", "62");
+    form.append("file", new Blob([buffer], { type: mime }), "kwitansi.jpg");
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: cfg.api_token.trim() },
+      body: form,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.status === false) {
+      throw new Error(data.reason || data.detail || `Fonnte HTTP ${resp.status}`);
+    }
+    return { ok: true, provider: "FONNTE" };
+  }
+
+  if (provider === "WABLAS") {
+    if (!cfg.api_token || !cfg.api_url) {
+      throw new Error("Server URL & API Token Wablas wajib diisi di Pengaturan Gateway.");
+    }
+    const baseUrl = cfg.api_url.trim().replace(/\/+$/, "");
+    const endpoint = baseUrl.includes("/api/") ? baseUrl : `${baseUrl}/api/send-image`;
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: cfg.api_token.trim(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ phone, image: imageDataUrl, caption: String(caption || "") }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.status === false) {
+      throw new Error(data.message || `Wablas HTTP ${resp.status}`);
+    }
+    return { ok: true, provider: "WABLAS" };
+  }
+
+  throw new Error("Mode MANUAL_WAME aktif. Pengiriman otomatis dinonaktifkan.");
+}
+
 // ================= 4. WORKER ANTREAN ANTI-SPAM (RANDOM DELAY) =================
 async function enqueueMessages(items, tenantId = 1) {
   if (!Array.isArray(items) || items.length === 0) return 0;
@@ -510,9 +588,17 @@ async function enqueueMessages(items, tenantId = 1) {
     const phone = formatPhoneIndo(item.no_hp);
     if (!phone || !item.pesan) continue;
     await db.query(
-      `INSERT INTO wa_queue (pelanggan_id, tenant_id, nama_penerima, no_hp, pesan, status, created_at)
-       VALUES ($1, $2, $3, $4, $5, 'PENDING', NOW())`,
-      [item.pelanggan_id || null, tenantId, String(item.nama || ""), phone, String(item.pesan)]
+      `INSERT INTO wa_queue (pelanggan_id, tenant_id, nama_penerima, no_hp, pesan, media_data, media_type, status, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', NOW())`,
+      [
+        item.pelanggan_id || null,
+        tenantId,
+        String(item.nama || ""),
+        phone,
+        String(item.pesan),
+        String(item.media_data || ""),
+        String(item.media_type || ""),
+      ]
     );
     inserted++;
   }
@@ -558,12 +644,24 @@ async function processNextQueueItem() {
         nextDelayMs = 6000;
       } else {
         try {
-          const sentRes = await dispatchSingleMessage(job.no_hp, job.pesan, job.tenant_id || 1);
+          let sentRes;
+          let catatanFallback = "";
+          if (job.media_data) {
+            try {
+              sentRes = await dispatchSingleImage(job.no_hp, job.media_data, job.pesan, job.tenant_id || 1);
+            } catch (imgErr) {
+              // Fallback: kirim ringkasan teks bila gambar ditolak gateway.
+              sentRes = await dispatchSingleMessage(job.no_hp, job.pesan, job.tenant_id || 1);
+              catatanFallback = `Fallback teks: ${imgErr.message}`;
+            }
+          } else {
+            sentRes = await dispatchSingleMessage(job.no_hp, job.pesan, job.tenant_id || 1);
+          }
           await db.query(
             `UPDATE wa_queue
-             SET status = 'SENT', provider_used = $1, sent_at = NOW(), error_msg = ''
-             WHERE id = $2`,
-            [sentRes.provider, job.id]
+             SET status = 'SENT', provider_used = $1, sent_at = NOW(), error_msg = $2
+             WHERE id = $3`,
+            [sentRes.provider, catatanFallback, job.id]
           );
         } catch (sendErr) {
           await db.query(
@@ -601,5 +699,6 @@ module.exports = {
   logoutLinkedDevice,
   getDeviceStatus,
   dispatchSingleMessage,
+  dispatchSingleImage,
   enqueueMessages,
 };

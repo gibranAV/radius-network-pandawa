@@ -2,6 +2,7 @@
 const cron = require('node-cron');
 const db = require('../config/db');
 const mt = require('./mikrotik.service');
+const mtSync = require('./mikrotikSync.service');
 const logger = require('../config/logger');
 
 let schemaReadyPromise = null;
@@ -187,7 +188,17 @@ async function prosesAutoIsolirHarian(tenantId = null) {
       )
     : db.query('SELECT DISTINCT ON (pelanggan_id) * FROM billing_pelanggan ORDER BY pelanggan_id, id DESC');
 
-  const [plgRes, pktRes, billRes] = await Promise.all([plgQuery, pktQuery, billQuery]);
+  const tenantQuery = tenantId
+    ? db.query('SELECT id, grace_hari FROM tenants WHERE id = $1', [tenantId])
+    : db.query('SELECT id, grace_hari FROM tenants');
+
+  const [plgRes, pktRes, billRes, tenantRows] = await Promise.all([plgQuery, pktQuery, billQuery, tenantQuery]);
+
+  const graceMap = new Map();
+  for (const t of tenantRows.rows) {
+    const g = Number(t.grace_hari);
+    graceMap.set(Number(t.id), Number.isFinite(g) ? Math.max(0, g) : 1);
+  }
 
   const pktMap = new Map();
   for (const pk of pktRes.rows) pktMap.set(Number(pk.id), pk);
@@ -247,7 +258,9 @@ async function prosesAutoIsolirHarian(tenantId = null) {
       }
     }
 
-    if (hariTelat > 1 && (statusBayar.toLowerCase() !== 'isolir' || statusPlg.toUpperCase() !== 'ISOLIR')) {
+    const graceHari = graceMap.has(Number(pl.tenant_id)) ? graceMap.get(Number(pl.tenant_id)) : 1;
+
+    if (hariTelat > graceHari && (statusBayar.toLowerCase() !== 'isolir' || statusPlg.toUpperCase() !== 'ISOLIR')) {
       const jatuhTempoIso =
         tipeBilling === 'Anniversary Billing' && tglAnniv
           ? tglAnniv
@@ -265,27 +278,62 @@ async function prosesAutoIsolirHarian(tenantId = null) {
       }
 
       const rRes = pl.router_id
-        ? await db.query('SELECT * FROM mikrotik_routers WHERE id = $1 LIMIT 1', [pl.router_id])
+        ? await db.query('SELECT * FROM mikrotik_routers WHERE id = $1 AND tenant_id = $2 LIMIT 1', [
+            pl.router_id,
+            pl.tenant_id,
+          ])
         : await db.query('SELECT * FROM mikrotik_routers WHERE tenant_id = $1 ORDER BY is_primary DESC LIMIT 1', [
             pl.tenant_id,
           ]);
 
+      const payloadSync = {
+        router_id: pl.router_id || null,
+        mikrotik_profile: pk.mikrotik_profile || pk.nama_paket || pk.nama || pl.paket,
+      };
+
       if (rRes.rows.length > 0) {
         try {
-          await mt.syncPelangganKeMikrotik(
+          const syncRes = await mt.syncPelangganKeMikrotik(
             {
               kode_pelanggan: pl.kode_pelanggan || pl.id_psb || `PLG-${pl.id}`,
               nama_pelanggan: extractNamaPelanggan(pl),
               pppoe_user: pl.pppoe_user || pl.id_secret || '',
               pppoe_pass: pl.pppoe_pass || pl.password_pppoe || '',
               status: 'ISOLIR',
-              mikrotik_profile: pk.mikrotik_profile || pk.nama_paket || pk.nama || pl.paket,
+              mikrotik_profile: payloadSync.mikrotik_profile,
             },
             rRes.rows[0]
           );
+          if (!syncRes || !syncRes.ok) {
+            await mtSync.catatPendingSync({
+              tenantId: pl.tenant_id,
+              jenis: 'PELANGGAN',
+              refId: pl.id,
+              aksi: 'SYNC_PELANGGAN',
+              payload: payloadSync,
+              error: (syncRes && (syncRes.error || syncRes.message)) || 'Sinkronisasi isolir gagal.',
+            });
+          }
         } catch (mtErr) {
           console.error(`[Auto-Isolir MikroTik] Gagal untuk ${pl.pppoe_user || pl.id}:`, mtErr.message);
+          await mtSync.catatPendingSync({
+            tenantId: pl.tenant_id,
+            jenis: 'PELANGGAN',
+            refId: pl.id,
+            aksi: 'SYNC_PELANGGAN',
+            payload: payloadSync,
+            error: mtErr.message,
+          });
         }
+      } else {
+        await mtSync.catatPendingSync({
+          tenantId: pl.tenant_id,
+          jenis: 'PELANGGAN',
+          refId: pl.id,
+          aksi: 'SYNC_PELANGGAN',
+          payload: payloadSync,
+          error: 'Router MikroTik belum dikonfigurasi.',
+        });
       }
 
       isolatedCount++;
@@ -365,10 +413,36 @@ async function generateTagihanBulanan(tenantId = 1, periodeInput = null) {
   return { periode, created, skipped };
 }
 
+// Kunci advisory PostgreSQL agar cron tidak berjalan ganda saat multi-instance.
+// Kunci dipegang oleh satu koneksi khusus selama job berjalan lalu dilepas.
+function denganKunciCron(nama, fn) {
+  return async () => {
+    let client = null;
+    try {
+      client = await db.getClient();
+      const key = `bnp_cron:${nama}`;
+      const lock = await client.query('SELECT pg_try_advisory_lock(hashtext($1)) AS ok', [key]);
+      if (!lock.rows[0] || !lock.rows[0].ok) {
+        logger.info({ job: nama }, 'Cron dilewati: instance lain sedang menjalankan job yang sama');
+        return;
+      }
+      try {
+        await fn();
+      } finally {
+        await client.query('SELECT pg_advisory_unlock(hashtext($1))', [key]).catch(() => {});
+      }
+    } catch (err) {
+      logger.error({ job: nama, err: err.message }, 'Cron gagal memperoleh lock / eksekusi');
+    } finally {
+      if (client) client.release();
+    }
+  };
+}
+
 function startCronJobs() {
   cron.schedule(
     '5 0 * * *',
-    async () => {
+    denganKunciCron('auto-isolir', async () => {
       try {
         logger.info('Menjalankan sinkronisasi siklus billing & auto-isolir harian');
         const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
@@ -382,7 +456,7 @@ function startCronJobs() {
       } catch (err) {
         logger.error({ err: err.message }, 'Cron gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan billing & auto-isolir aktif (00:05 WIB)');
@@ -392,7 +466,7 @@ function startCronJobs() {
   // dan batas harian, sehingga aman untuk nomor WhatsApp pribadi.
   cron.schedule(
     '0 * * * *',
-    async () => {
+    denganKunciCron('pengingat-wa', async () => {
       try {
         const { susunAntreanPengingat } = require('./reminder.service');
         const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
@@ -405,7 +479,7 @@ function startCronJobs() {
       } catch (err) {
         logger.error({ err: err.message }, 'Cron pengingat gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pengingat WhatsApp aktif (tiap jam, jam kirim diatur di Pengaturan)');
@@ -416,14 +490,14 @@ function startCronJobs() {
   const intervalMenit = Math.max(1, Number(process.env.MONITOR_INTERVAL_MINUTES || 2));
   cron.schedule(
     `*/${intervalMenit} * * * *`,
-    async () => {
+    denganKunciCron('monitoring-router', async () => {
       try {
         const { jalankanPemantauanSemua } = require('./monitoring.service');
         await jalankanPemantauanSemua();
       } catch (err) {
         logger.error({ err: err.message }, 'Cron pemantauan router gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info({ intervalMenit }, 'Penjadwalan pemantauan router & pelanggan offline aktif');
@@ -432,7 +506,7 @@ function startCronJobs() {
   // dan kirim notifikasi WA sekali per tiket ke nomor CS/Admin tenant.
   cron.schedule(
     '*/5 * * * *',
-    async () => {
+    denganKunciCron('sla-tiket', async () => {
       try {
         const { prosesSlaSemuaTenant } = require('./sla.service');
         const res = await prosesSlaSemuaTenant();
@@ -440,7 +514,7 @@ function startCronJobs() {
       } catch (err) {
         logger.error({ err: err.message }, 'Cron SLA tiket gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pemeriksaan SLA tiket aktif (tiap 5 menit)');
@@ -449,14 +523,14 @@ function startCronJobs() {
   // per periode (H-7, H-1, dan saat berakhir). Berjalan tiap hari 08:00 WIB.
   cron.schedule(
     '0 8 * * *',
-    async () => {
+    denganKunciCron('langganan-isp', async () => {
       try {
         const { prosesKedaluwarsaDanPengingat } = require('./operator.service');
         await prosesKedaluwarsaDanPengingat();
       } catch (err) {
         logger.error({ err: err.message }, 'Cron langganan ISP gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info('Penjadwalan pemeriksaan langganan ISP aktif (08:00 WIB)');
@@ -466,7 +540,7 @@ function startCronJobs() {
   const hsInterval = Math.max(1, Number(process.env.HOTSPOT_SYNC_INTERVAL_MINUTES || 2));
   cron.schedule(
     `*/${hsInterval} * * * *`,
-    async () => {
+    denganKunciCron('hotspot-countdown', async () => {
       try {
         const tenants = await db.query("SELECT id FROM tenants WHERE is_active IS NOT FALSE");
         const { syncHotspotCountdown } = require('../routes/hotspot.routes');
@@ -476,10 +550,43 @@ function startCronJobs() {
       } catch (err) {
         logger.error({ err: err.message }, 'Cron sinkron voucher hotspot gagal');
       }
-    },
+    }),
     { timezone: 'Asia/Jakarta' }
   );
   logger.info({ hsInterval }, 'Penjadwalan sinkron voucher hotspot aktif');
+
+  // Retry sinkronisasi MikroTik yang sebelumnya gagal (antrean Pending Sync).
+  cron.schedule(
+    '*/5 * * * *',
+    denganKunciCron('retry-mikrotik', async () => {
+      try {
+        const { prosesPendingSyncMikrotik } = require('./mikrotikSync.service');
+        const res = await prosesPendingSyncMikrotik(20);
+        if (res.dicoba > 0) logger.info(res, 'Retry sinkron MikroTik selesai');
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron retry sinkron MikroTik gagal');
+      }
+    }),
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info('Penjadwalan retry sinkron MikroTik aktif (tiap 5 menit)');
+
+  // Arsip laporan keuangan bulanan otomatis (periode bulan sebelumnya).
+  // Berjalan pada tanggal 1 pukul 00:20 WIB.
+  cron.schedule(
+    '20 0 1 * *',
+    denganKunciCron('arsip-keuangan-bulanan', async () => {
+      try {
+        const { prosesArsipBulananSemuaTenant } = require('./laporan.service');
+        const res = await prosesArsipBulananSemuaTenant();
+        logger.info(res, 'Arsip laporan keuangan bulanan selesai');
+      } catch (err) {
+        logger.error({ err: err.message }, 'Cron arsip laporan keuangan gagal');
+      }
+    }),
+    { timezone: 'Asia/Jakarta' }
+  );
+  logger.info('Penjadwalan arsip laporan keuangan bulanan aktif (tanggal 1, 00:20 WIB)');
 }
 
 module.exports = {

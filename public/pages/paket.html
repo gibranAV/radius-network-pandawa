@@ -6,6 +6,18 @@
             <p>Mapping tarif billing dengan nama PPP Profile di MikroTik ROS-Pandawa</p>
         </div>
         <div class="header-action-group">
+            <button type="button" class="btn btn-subtle" onclick="downloadPaketExcel('kosong')" title="Unduh template Excel">
+                <i class="bi bi-file-earmark-arrow-down"></i>
+                <span class="d-none d-md-inline">Template Excel</span>
+            </button>
+            <button type="button" class="btn btn-subtle" onclick="downloadPaketExcel('isi')" title="Ekspor data paket ke Excel">
+                <i class="bi bi-file-earmark-excel"></i>
+                <span class="d-none d-md-inline">Ekspor Excel</span>
+            </button>
+            <button type="button" class="btn btn-subtle" onclick="openUploadPaketExcelModal()" title="Impor paket dari Excel">
+                <i class="bi bi-cloud-upload"></i>
+                <span class="d-none d-md-inline">Impor Excel</span>
+            </button>
             <button type="button" class="btn btn-mikrotik-sync" id="btn-import-paket-mt" onclick="importPaketMikrotik()">
                 <span class="btn-icon-pill"><i class="bi bi-router-fill"></i></span>
                 <span>Impor dari MikroTik</span>

@@ -43,8 +43,8 @@ const JENDELA_MS = 15 * 60 * 1000;
 const DURASI_KUNCI_MS = 15 * 60 * 1000;
 const catatanGagalLogin = new Map();
 
-function kunciLogin(username, ip) {
-  return `${String(username || "").toLowerCase()}|${ip || "-"}`;
+function kunciLogin(username, ip, kodeIsp) {
+  return `${String(kodeIsp || "-").toUpperCase()}|${String(username || "").toLowerCase()}|${ip || "-"}`;
 }
 
 function ambilIp(req) {
@@ -55,8 +55,8 @@ function ambilIp(req) {
   );
 }
 
-function cekTerkunci(username, ip) {
-  const k = kunciLogin(username, ip);
+function cekTerkunci(username, ip, kodeIsp) {
+  const k = kunciLogin(username, ip, kodeIsp);
   const data = catatanGagalLogin.get(k);
   if (!data) return { terkunci: false };
 
@@ -74,8 +74,8 @@ function cekTerkunci(username, ip) {
   return { terkunci: false, jumlah: data.jumlah };
 }
 
-function catatGagalLogin(username, ip) {
-  const k = kunciLogin(username, ip);
+function catatGagalLogin(username, ip, kodeIsp) {
+  const k = kunciLogin(username, ip, kodeIsp);
   const sekarang = Date.now();
   const data = catatanGagalLogin.get(k) || { jumlah: 0, lastFailedAt: sekarang, lockedUntil: 0 };
 
@@ -92,8 +92,8 @@ function catatGagalLogin(username, ip) {
   return data;
 }
 
-function resetGagalLogin(username, ip) {
-  catatanGagalLogin.delete(kunciLogin(username, ip));
+function resetGagalLogin(username, ip, kodeIsp) {
+  catatanGagalLogin.delete(kunciLogin(username, ip, kodeIsp));
 }
 
 // Bersihkan entri lama secara berkala agar memori tidak menumpuk
@@ -111,13 +111,14 @@ router.post('/login', async (req, res) => {
     const username = String(req.body.username || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const ip = ambilIp(req);
+    const kodeIsp = String(req.body.kode_isp || req.body.isp || '').trim().toUpperCase();
 
     if (!username || !password) {
       return res.status(400).json({ ok: false, error: 'Username dan Password wajib diisi.' });
     }
 
     // Tolak lebih awal jika sedang terkunci
-    const statusKunci = cekTerkunci(username, ip);
+    const statusKunci = cekTerkunci(username, ip, kodeIsp);
     if (statusKunci.terkunci) {
       return res.status(429).json({
         ok: false,
@@ -125,23 +126,84 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const result = await db.query(
-      `SELECT u.*, t.nama_isp, t.kode_isp, t.is_active AS tenant_aktif,
-              t.status_langganan, t.akhir_langganan
-       FROM users u
-       JOIN tenants t ON t.id = u.tenant_id
-       WHERE LOWER(u.username) = $1
-          OR (COALESCE(u.email, '') <> '' AND LOWER(u.email) = $1)
-       LIMIT 1`,
-      [username]
-    );
+    // Login per-tenant. Jika kode_isp diisi, cari user HANYA di tenant tersebut.
+    // Tanpa kode_isp, login tetap jalan selama identitas unik (kompatibilitas
+    // lama); bila username tersebut ada di lebih dari satu ISP, minta kode ISP.
+    let kandidat = [];
+    if (kodeIsp) {
+      const tenantRes = await db.query(
+        'SELECT id FROM tenants WHERE UPPER(kode_isp) = $1 LIMIT 1',
+        [kodeIsp]
+      );
+      if (tenantRes.rows.length === 0) {
+        catatGagalLogin(username, ip, kodeIsp);
+        return res.status(401).json({ ok: false, error: 'Kode ISP tidak ditemukan!' });
+      }
+      const tenantId = tenantRes.rows[0].id;
+      const hasil = await db.query(
+        `SELECT u.*, t.nama_isp, t.kode_isp, t.is_active AS tenant_aktif,
+                t.status_langganan, t.akhir_langganan
+           FROM users u
+           JOIN tenants t ON t.id = u.tenant_id
+          WHERE u.tenant_id = $2
+            AND (LOWER(u.username) = $1
+                 OR (COALESCE(u.email, '') <> '' AND LOWER(u.email) = $1))
+          LIMIT 1`,
+        [username, tenantId]
+      );
+      kandidat = hasil.rows;
 
-    if (result.rows.length === 0) {
-      catatGagalLogin(username, ip);
+      // Operator Platform tidak terikat kode ISP tertentu.
+      if (kandidat.length === 0) {
+        const op = await db.query(
+          `SELECT u.*, t.nama_isp, t.kode_isp, t.is_active AS tenant_aktif,
+                  t.status_langganan, t.akhir_langganan
+             FROM users u
+             JOIN tenants t ON t.id = u.tenant_id
+            WHERE u.is_operator = TRUE
+              AND (LOWER(u.username) = $1
+                   OR (COALESCE(u.email, '') <> '' AND LOWER(u.email) = $1))
+            LIMIT 1`,
+          [username]
+        );
+        kandidat = op.rows;
+      }
+    } else {
+      const hasil = await db.query(
+        `SELECT u.*, t.nama_isp, t.kode_isp, t.is_active AS tenant_aktif,
+                t.status_langganan, t.akhir_langganan
+           FROM users u
+           JOIN tenants t ON t.id = u.tenant_id
+          WHERE LOWER(u.username) = $1
+             OR (COALESCE(u.email, '') <> '' AND LOWER(u.email) = $1)`,
+        [username]
+      );
+      kandidat = hasil.rows;
+    }
+
+    if (kandidat.length === 0) {
+      catatGagalLogin(username, ip, kodeIsp);
       return res.status(401).json({ ok: false, error: 'Username/Email atau Password salah!' });
     }
 
-    const user = result.rows[0];
+    let user;
+    if (kandidat.length === 1) {
+      user = kandidat[0];
+    } else {
+      // Username sama di beberapa ISP: utamakan Operator Platform (akun unik),
+      // selain itu pengguna wajib menyebutkan kode ISP.
+      const kandidatOperator = kandidat.filter((r) => r.is_operator);
+      if (kandidatOperator.length === 1) {
+        user = kandidatOperator[0];
+      } else {
+        return res.status(409).json({
+          ok: false,
+          kode: 'PERLU_KODE_ISP',
+          error: 'Username ini terdaftar di lebih dari satu ISP. Masukkan Kode ISP terlebih dahulu.',
+        });
+      }
+    }
+
     if (user.status !== 'Aktif') {
       return res.status(403).json({ ok: false, error: 'Akun Anda berstatus Nonaktif. Hubungi Super Admin.' });
     }
@@ -162,7 +224,7 @@ router.post('/login', async (req, res) => {
 
     const validPass = await bcrypt.compare(password, user.password_hash);
     if (!validPass) {
-      const data = catatGagalLogin(username, ip);
+      const data = catatGagalLogin(username, ip, kodeIsp);
       const sisa = Math.max(0, BATAS_GAGAL_LOGIN - data.jumlah);
       const pesan =
         data.lockedUntil && Date.now() < data.lockedUntil
@@ -171,7 +233,7 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ ok: false, error: pesan });
     }
 
-    resetGagalLogin(username, ip);
+    resetGagalLogin(username, ip, kodeIsp);
 
     const permissions = String(user.permissions || '')
       .split(',')

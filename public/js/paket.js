@@ -288,9 +288,157 @@ function openPaketForm(p = null) {
   };
 }
 
+// ==========================================
+// EXPORT & IMPORT EXCEL PAKET LAYANAN
+// ==========================================
+async function downloadPaketExcel(mode = "kosong") {
+  try {
+    if (typeof XLSX === "undefined") {
+      return showToast("Library Excel sedang dimuat, silakan coba 2 detik lagi.", "warning");
+    }
+
+    let rowsData = [];
+    if (mode === "isi") {
+      if (!allPaket.length) await loadPaket();
+      rowsData = (allPaket || []).map((p) => ({
+        Kode_Paket: p.kode_paket || "",
+        Nama_Paket: p.nama_paket || "",
+        Kecepatan: p.kecepatan || "",
+        Harga_Bulanan: Number(p.harga || 0),
+        Rate_Limit: p.rate_limit || "",
+        Mikrotik_Profile: p.mikrotik_profile || "",
+        Tipe_Layanan: p.tipe_layanan || "Broadband (Up To)",
+        Status: p.status || "Aktif",
+        Keterangan: p.keterangan || p.deskripsi || "",
+      }));
+    }
+
+    if (!rowsData.length) {
+      rowsData = [
+        {
+          Kode_Paket: "PKT-001",
+          Nama_Paket: "10 Mbps",
+          Kecepatan: "10 Mbps",
+          Harga_Bulanan: 110000,
+          Rate_Limit: "5M/10M",
+          Mikrotik_Profile: "10 Mbps",
+          Tipe_Layanan: "Broadband (Up To)",
+          Status: "Aktif",
+          Keterangan: "Paket reguler bulanan",
+        },
+      ];
+    }
+
+    const wb = XLSX.utils.book_new();
+    const wsData = XLSX.utils.json_to_sheet(rowsData);
+    wsData["!cols"] = [
+      { wch: 12 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 15 },
+      { wch: 16 },
+      { wch: 24 },
+      { wch: 24 },
+      { wch: 12 },
+      { wch: 30 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsData, "Data_Paket");
+
+    const refRows = [
+      { Petunjuk: "Harga_Bulanan diisi angka tanpa titik/koma", Status: "Aktif / Nonaktif" },
+      { Petunjuk: "Mikrotik_Profile disamakan dengan nama PPP Profile di router", Status: "" },
+    ];
+    const wsRef = XLSX.utils.json_to_sheet(refRows);
+    wsRef["!cols"] = [{ wch: 60 }, { wch: 22 }];
+    XLSX.utils.book_append_sheet(wb, wsRef, "Petunjuk");
+
+    const fileName = mode === "isi" ? "data_paket_pandawa.xlsx" : "template_paket_pandawa.xlsx";
+    XLSX.writeFile(wb, fileName);
+    showToast(`File ${fileName} berhasil diunduh`);
+  } catch (err) {
+    showToast("Gagal membuat file Excel: " + err.message, "error");
+  }
+}
+
+function openUploadPaketExcelModal() {
+  setModalSize("default");
+  document.getElementById("universalModalTitle").textContent = "Impor Paket Layanan (Excel)";
+  document.getElementById("universalModalBody").innerHTML = `
+    <div class="alert alert-info small mb-3">
+      <strong>Format Kolom Excel:</strong><br>
+      Mendukung <code>Kode_Paket</code>, <code>Nama_Paket</code>, <code>Kecepatan</code>, <code>Harga_Bulanan</code>,
+      <code>Rate_Limit</code>, <code>Mikrotik_Profile</code>, <code>Tipe_Layanan</code>, <code>Status</code>, dan <code>Keterangan</code>.
+    </div>
+    <form id="form-upload-paket-excel">
+      <div class="mb-3">
+        <label class="form-label small fw-600">Mode Impor Data</label>
+        <select id="excel-paket-mode" class="form-select">
+          <option value="insert" selected>Tambah Baru Saja (Lewati paket yang sudah ada)</option>
+          <option value="update">Tambah &amp; Update (Timpa data jika paket/kode/profile cocok)</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-600">Pilih File Excel (.xlsx / .xls)</label>
+        <input type="file" id="excel-paket-file" class="form-control" accept=".xlsx,.xls" required>
+      </div>
+      <button type="submit" class="btn btn-primary-solid w-100" id="btn-submit-paket-excel">
+        <i class="bi bi-cloud-upload"></i>
+        <span>Proses &amp; Simpan ke Database</span>
+      </button>
+    </form>`;
+  universalModal.show();
+
+  document.getElementById("form-upload-paket-excel").onsubmit = async (e) => {
+    e.preventDefault();
+    const file = document.getElementById("excel-paket-file").files[0];
+    if (!file) return;
+    const mode = document.getElementById("excel-paket-mode").value;
+    const btn = document.getElementById("btn-submit-paket-excel");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Memproses baris Excel...';
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+      if (!rawRows.length) throw new Error("Sheet pertama pada file Excel kosong.");
+
+      const rows = rawRows.map((r) => ({
+        kode_paket: r.Kode_Paket || r.kode_paket || "",
+        nama_paket: r.Nama_Paket || r["Nama Paket"] || r.nama_paket || "",
+        kecepatan: r.Kecepatan || r.kecepatan || "",
+        harga: r.Harga_Bulanan ?? r["Harga Bulanan"] ?? r.harga ?? r.harga_bulanan ?? 0,
+        rate_limit: r.Rate_Limit || r["Rate Limit"] || r.rate_limit || "",
+        mikrotik_profile: r.Mikrotik_Profile || r["PPP Profile"] || r.mikrotik_profile || "",
+        tipe_layanan: r.Tipe_Layanan || r["Tipe Layanan"] || r.tipe_layanan || "Broadband (Up To)",
+        status: r.Status || r.status || "Aktif",
+        keterangan: r.Keterangan || r.keterangan || r.deskripsi || "",
+      }));
+
+      const res = await apiFetch("/api/master/paket/import-excel", {
+        method: "POST",
+        body: JSON.stringify({ mode, rows }),
+      });
+      universalModal.hide();
+      let pesan = res.message || "Impor Paket Excel selesai.";
+      if (Array.isArray(res.errors) && res.errors.length) {
+        pesan += ` Catatan: ${res.errors.slice(0, 3).join(" | ")}${res.errors.length > 3 ? " ..." : ""}`;
+      }
+      showToast(pesan, res.errors && res.errors.length ? "warning" : undefined);
+      await loadPaket();
+    } catch (err) {
+      showToast(err.message || "Gagal impor paket Excel.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-cloud-upload"></i><span>Proses &amp; Simpan ke Database</span>';
+    }
+  };
+}
+
 window.loadPaket = loadPaket;
 window.renderPaketTable = renderPaketTable;
 window.openPaketForm = openPaketForm;
 window.openPaketModal = openPaketForm;
 window.importPaketMikrotik = importPaketMikrotik;
 window.deletePaket = deletePaket;
+window.downloadPaketExcel = downloadPaketExcel;
+window.openUploadPaketExcelModal = openUploadPaketExcelModal;

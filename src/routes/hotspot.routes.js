@@ -2,6 +2,7 @@
 const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
+const mtSync = require('../services/mikrotikSync.service');
 const { requireAuth } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { jagaGanda } = require('../middlewares/jagaGanda');
@@ -624,19 +625,31 @@ router.post('/vouchers/generate', requireAuth, requirePermission('sec-hotspot'),
       }
     });
 
-    // Sinkronkan voucher ke MikroTik setelah transaksi DB berhasil
+    // Sinkronkan voucher ke MikroTik setelah transaksi DB berhasil.
+    // Jika gagal, masukkan ke antrean retry agar voucher tetap tersinkron.
     for (const item of generated) {
-      await mt.panggilRestMikrotik(
-        'PUT',
-        '/ip/hotspot/user',
-        {
-          name: item.username,
-          password: item.password,
-          profile: prof.nama_profil,
-          comment: `${batchKode} | ${agen}`,
-        },
-        routerCfg
-      );
+      const payloadVoucher = {
+        username: item.username,
+        password: item.password,
+        profile: prof.nama_profil,
+        comment: `${batchKode} | ${agen}`,
+      };
+      let putRes;
+      try {
+        putRes = await mt.panggilRestMikrotik('PUT', '/ip/hotspot/user', payloadVoucher, routerCfg);
+      } catch (putErr) {
+        putRes = { ok: false, error: putErr.message };
+      }
+      if (!putRes || !putRes.ok) {
+        await mtSync.catatPendingSync({
+          tenantId: req.user.tenant_id,
+          jenis: 'HOTSPOT_VOUCHER',
+          refId: item.voucher_id || null,
+          aksi: 'PUT_VOUCHER',
+          payload: payloadVoucher,
+          error: (putRes && (putRes.error || putRes.message)) || 'Gagal membuat user hotspot.',
+        });
+      }
     }
 
     // Catat setoran lunas langsung hanya untuk penjualan eceran/admin (bukan agen)
@@ -907,6 +920,155 @@ router.put('/settings', requireAuth, requirePermission('sec-hotspot'), async (re
         ...hasilMangle,
       },
     });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// ================= KONTROL LIVE ROUTER HOTSPOT =================
+// Kick user aktif, IP binding (bypass/block/regular), dan hapus host.
+// Semua operasi tenant-scoped memakai router utama milik tenant.
+
+router.get('/router-active', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const r = await mt.panggilRestMikrotik('GET', '/ip/hotspot/active', null, routerCfg);
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    const data = (Array.isArray(r.data) ? r.data : []).map((x) => ({
+      id: x['.id'],
+      user: x.user || '',
+      address: x.address || '',
+      mac_address: x['mac-address'] || '',
+      uptime: x.uptime || '',
+      server: x.server || '',
+      bytes_in: x['bytes-in'] || '0',
+      bytes_out: x['bytes-out'] || '0',
+    }));
+    res.json({ ok: true, data });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.post('/router-active/:id/kick', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const id = String(req.params.id || '');
+    const r = await mt.panggilRestMikrotik('DELETE', `/ip/hotspot/active/${encodeURIComponent(id)}`, null, routerCfg);
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    res.json({ ok: true, message: r.simulated ? r.message || 'Mode uji coba: kick disimulasikan.' : 'Sesi hotspot berhasil diputus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.get('/router-ip-binding', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const r = await mt.panggilRestMikrotik('GET', '/ip/hotspot/ip-binding', null, routerCfg);
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    const data = (Array.isArray(r.data) ? r.data : []).map((x) => ({
+      id: x['.id'],
+      name: x.name || '',
+      address: x.address || '',
+      mac_address: x['mac-address'] || '',
+      server: x.server || '',
+      type: x.type || 'regular',
+      comment: x.comment || '',
+    }));
+    res.json({ ok: true, data });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.post('/router-ip-binding', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+
+    const address = String(req.body.address || '').trim();
+    const mac = String(req.body.mac_address || req.body.mac || '').trim().toUpperCase();
+    const server = String(req.body.server || '').trim();
+    const type = String(req.body.type || 'regular').toLowerCase();
+    const comment = String(req.body.comment || '').trim();
+    if (!address && !mac) {
+      return res.status(400).json({ ok: false, error: 'Isi minimal alamat IP atau MAC address.' });
+    }
+    if (!['regular', 'bypassed', 'blocked'].includes(type)) {
+      return res.status(400).json({ ok: false, error: 'Tipe binding harus regular, bypassed, atau blocked.' });
+    }
+
+    const payload = { type, comment };
+    if (address) payload.address = address;
+    if (mac) payload['mac-address'] = mac;
+    if (server) payload.server = server;
+
+    const r = await mt.panggilRestMikrotik('PUT', '/ip/hotspot/ip-binding', payload, routerCfg);
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    res.json({
+      ok: true,
+      message: r.simulated ? r.message || 'Mode uji coba: IP binding disimulasikan.' : 'IP binding berhasil ditambahkan.',
+      data: r.data,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.delete('/router-ip-binding/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const r = await mt.panggilRestMikrotik(
+      'DELETE',
+      `/ip/hotspot/ip-binding/${encodeURIComponent(String(req.params.id))}`,
+      null,
+      routerCfg
+    );
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    res.json({ ok: true, message: r.simulated ? r.message || 'Mode uji coba: hapus binding disimulasikan.' : 'IP binding dihapus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.get('/router-hosts', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const r = await mt.panggilRestMikrotik('GET', '/ip/hotspot/host', null, routerCfg);
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    const data = (Array.isArray(r.data) ? r.data : []).map((x) => ({
+      id: x['.id'],
+      mac_address: x['mac-address'] || '',
+      address: x.address || '',
+      server: x.server || '',
+      authorized: String(x.authorized || 'false') === 'true',
+      uptime: x.uptime || '',
+      comment: x.comment || '',
+    }));
+    res.json({ ok: true, data });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.delete('/router-hosts/:id', requireAuth, requirePermission('sec-hotspot'), async (req, res) => {
+  try {
+    const routerCfg = await getRouterUtama(req.user.tenant_id);
+    if (!routerCfg) return res.status(404).json({ ok: false, error: 'Router utama belum dikonfigurasi.' });
+    const r = await mt.panggilRestMikrotik(
+      'DELETE',
+      `/ip/hotspot/host/${encodeURIComponent(String(req.params.id))}`,
+      null,
+      routerCfg
+    );
+    if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+    res.json({ ok: true, message: r.simulated ? r.message || 'Mode uji coba: hapus host disimulasikan.' : 'Host hotspot dihapus.' });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

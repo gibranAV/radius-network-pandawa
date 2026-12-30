@@ -38,16 +38,24 @@ function normalisasiUrlRestMikrotik(url) {
 
 function getMikrotikConfigAktif(overrideCfg = null) {
   if (!overrideCfg) {
-    return { ...runtimeConfig, pass: _crypto.decrypt(runtimeConfig.pass), writeEnabled: false };
+    return { ...runtimeConfig, pass: _crypto.decrypt(runtimeConfig.pass) };
   }
+  const writeEnabledOverride =
+    overrideCfg.write_enabled !== undefined
+      ? overrideCfg.write_enabled
+      : overrideCfg.writeEnabled;
   return {
     host: normalisasiUrlRestMikrotik(overrideCfg.host_url || overrideCfg.host || runtimeConfig.host),
     user: String(overrideCfg.api_user || overrideCfg.user || runtimeConfig.user).trim(),
     pass: String(_crypto.decrypt(overrideCfg.api_pass || overrideCfg.pass || runtimeConfig.pass) || '').trim(),
     isolirProfile: String(overrideCfg.isolir_profile || overrideCfg.isolirProfile || runtimeConfig.isolirProfile).trim(),
     enabled: overrideCfg.sync_enabled !== undefined ? Boolean(overrideCfg.sync_enabled) : runtimeConfig.enabled,
-    // Kunci mode simulasi/read-only selama masa uji coba berdampingan dengan Apps Script lama
-    writeEnabled: false,
+    // Mode tulis mengikuti MT_WRITE_ENABLED (default false). Override per-router
+    // hanya berlaku jika nilainya benar-benar diisi secara eksplisit.
+    writeEnabled:
+      writeEnabledOverride !== undefined
+        ? String(writeEnabledOverride).toLowerCase() === 'true'
+        : runtimeConfig.writeEnabled,
   };
 }
 

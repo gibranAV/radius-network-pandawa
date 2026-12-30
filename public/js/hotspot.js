@@ -147,7 +147,7 @@ async function refreshSemuaHotspot() {
 
 function pindahTabHotspot(tab) {
   hsActiveTab = tab;
-  ["voucher", "agen", "keuangan", "tema", "radius"].forEach((t) => {
+  ["voucher", "agen", "keuangan", "tema", "radius", "router"].forEach((t) => {
     const btn = document.getElementById(`hs-tab-${t}`);
     const panel = document.getElementById(`panel-hs-${t}`);
     if (btn) btn.classList.toggle("active", t === tab);
@@ -178,6 +178,11 @@ function pindahTabHotspot(tab) {
   if (tab === "tema") {
     updateTemaPreview();
     renderVoucherThemeSelector();
+  }
+  if (tab === "router") {
+    loadHsRouterActive();
+    loadHsRouterBindings();
+    loadHsRouterHosts();
   }
 }
 
@@ -1497,3 +1502,160 @@ async function loadLaporanAgen(e) {
     showToast(err.message || "Gagal memuat laporan agen.", "error");
   }
 }
+
+// ================= KONTROL LIVE ROUTER HOTSPOT =================
+async function loadHsRouterActive() {
+  const tbody = document.getElementById("hs-router-active-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted-custom small">Memuat...</td></tr>';
+  try {
+    const res = await apiFetch("/api/hotspot/router-active");
+    const rows = res.data || [];
+    tbody.innerHTML = rows.length
+      ? rows
+          .map(
+            (x) => `<tr>
+              <td class="fw-700">${escapeHtml(x.user || "-")}</td>
+              <td class="mono-num small">${escapeHtml(x.address || "-")}</td>
+              <td class="mono-num small">${escapeHtml(x.mac_address || "-")}</td>
+              <td class="mono-num small">${escapeHtml(x.uptime || "-")}</td>
+              <td class="small">${escapeHtml(x.server || "-")}</td>
+              <td class="text-end">
+                <button type="button" class="btn btn-sm btn-billing-danger" title="Putuskan sesi"
+                  onclick="kickHsActive('${escapeHtml(String(x.id || "").replace(/'/g, ""))}', '${escapeHtml(String(x.user || "").replace(/'/g, ""))}')">
+                  <i class="bi bi-x-octagon-fill me-1"></i>Kick
+                </button>
+              </td>
+            </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="6" class="text-center py-4 text-muted-custom small">Tidak ada user hotspot aktif.</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-rose small">${escapeHtml(err.message || "Gagal memuat")}</td></tr>`;
+  }
+}
+
+async function kickHsActive(id, user) {
+  if (!confirm(`Putuskan sesi hotspot "${user || id}"?`)) return;
+  try {
+    const res = await apiFetch(`/api/hotspot/router-active/${encodeURIComponent(id)}/kick`, { method: "POST" });
+    showToast(res.message || "Sesi hotspot diputus.");
+    await loadHsRouterActive();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function loadHsRouterBindings() {
+  const tbody = document.getElementById("hs-router-binding-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted-custom small">Memuat...</td></tr>';
+  try {
+    const res = await apiFetch("/api/hotspot/router-ip-binding");
+    const rows = res.data || [];
+    tbody.innerHTML = rows.length
+      ? rows
+          .map(
+            (x) => `<tr>
+              <td class="mono-num small">${escapeHtml(x.address || "-")}</td>
+              <td class="mono-num small">${escapeHtml(x.mac_address || "-")}</td>
+              <td><span class="badge ${x.type === "bypassed" ? "bg-success" : x.type === "blocked" ? "bg-danger" : "bg-secondary"} rounded-pill">${escapeHtml(x.type || "regular")}</span></td>
+              <td class="small">${escapeHtml(x.comment || "-")}</td>
+              <td class="text-end">
+                <button type="button" class="btn btn-sm btn-billing-danger" title="Hapus binding"
+                  onclick="hapusHsIpBinding('${escapeHtml(String(x.id || "").replace(/'/g, ""))}')">
+                  <i class="bi bi-trash3-fill"></i>
+                </button>
+              </td>
+            </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="5" class="text-center py-4 text-muted-custom small">Belum ada IP binding.</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-rose small">${escapeHtml(err.message || "Gagal memuat")}</td></tr>`;
+  }
+}
+
+async function simpanHsIpBinding(e) {
+  if (e) e.preventDefault();
+  const address = document.getElementById("hs-bind-ip")?.value.trim() || "";
+  const mac = document.getElementById("hs-bind-mac")?.value.trim() || "";
+  const type = document.getElementById("hs-bind-type")?.value || "bypassed";
+  const comment = document.getElementById("hs-bind-comment")?.value.trim() || "";
+  if (!address && !mac) {
+    return showToast("Isi minimal IP address atau MAC address.", "warning");
+  }
+  try {
+    const res = await apiFetch("/api/hotspot/router-ip-binding", {
+      method: "POST",
+      body: JSON.stringify({ address, mac_address: mac, type, comment }),
+    });
+    showToast(res.message || "IP binding disimpan.");
+    ["hs-bind-ip", "hs-bind-mac", "hs-bind-comment"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    await loadHsRouterBindings();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function hapusHsIpBinding(id) {
+  if (!confirm("Hapus IP binding ini dari router?")) return;
+  try {
+    const res = await apiFetch(`/api/hotspot/router-ip-binding/${encodeURIComponent(id)}`, { method: "DELETE" });
+    showToast(res.message || "IP binding dihapus.");
+    await loadHsRouterBindings();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function loadHsRouterHosts() {
+  const tbody = document.getElementById("hs-router-host-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="4" class="text-center py-3 text-muted-custom small">Memuat...</td></tr>';
+  try {
+    const res = await apiFetch("/api/hotspot/router-hosts");
+    const rows = res.data || [];
+    tbody.innerHTML = rows.length
+      ? rows
+          .map(
+            (x) => `<tr>
+              <td class="mono-num small">${escapeHtml(x.mac_address || "-")}</td>
+              <td class="mono-num small">${escapeHtml(x.address || "-")}</td>
+              <td><span class="badge ${x.authorized ? "bg-success" : "bg-secondary"} rounded-pill">${x.authorized ? "Authorized" : "Probe"}</span></td>
+              <td class="text-end">
+                <button type="button" class="btn btn-sm btn-billing-danger" title="Hapus host"
+                  onclick="hapusHsHost('${escapeHtml(String(x.id || "").replace(/'/g, ""))}')">
+                  <i class="bi bi-trash3-fill"></i>
+                </button>
+              </td>
+            </tr>`
+          )
+          .join("")
+      : '<tr><td colspan="4" class="text-center py-4 text-muted-custom small">Tidak ada host hotspot.</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-rose small">${escapeHtml(err.message || "Gagal memuat")}</td></tr>`;
+  }
+}
+
+async function hapusHsHost(id) {
+  if (!confirm("Hapus host hotspot ini dari router?")) return;
+  try {
+    const res = await apiFetch(`/api/hotspot/router-hosts/${encodeURIComponent(id)}`, { method: "DELETE" });
+    showToast(res.message || "Host hotspot dihapus.");
+    await loadHsRouterHosts();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+window.loadHsRouterActive = loadHsRouterActive;
+window.kickHsActive = kickHsActive;
+window.loadHsRouterBindings = loadHsRouterBindings;
+window.simpanHsIpBinding = simpanHsIpBinding;
+window.hapusHsIpBinding = hapusHsIpBinding;
+window.loadHsRouterHosts = loadHsRouterHosts;
+window.hapusHsHost = hapusHsHost;

@@ -209,6 +209,96 @@ router.post('/paket/import-mikrotik', requireRole('Super Admin', 'Admin Billing'
   }
 });
 
+router.post('/paket/import-excel', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const mode = String(req.body.mode || 'insert').trim();
+    const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
+    if (!rows.length) {
+      return res.status(400).json({ ok: false, error: 'Data baris Excel kosong.' });
+    }
+
+    const existingRes = await db.query(
+      'SELECT id, kode_paket, nama_paket, mikrotik_profile FROM paket_layanan WHERE tenant_id = $1',
+      [tenantId]
+    );
+    const existing = existingRes.rows;
+    let seq = existing.length;
+
+    let inserted = 0;
+    let updatedCount = 0;
+    let skipped = 0;
+    const errors = [];
+
+    for (let idx = 0; idx < rows.length; idx++) {
+      const r = rows[idx];
+      const rowNum = idx + 2;
+      const namaPaket = String(r.nama_paket || r.nama || '').trim();
+      if (!namaPaket) {
+        skipped++;
+        errors.push(`Baris ${rowNum}: Nama Paket wajib diisi.`);
+        continue;
+      }
+      const namaLow = namaPaket.toLowerCase();
+      const kodeInput = String(r.kode_paket || '').trim();
+      const profInput = String(r.mikrotik_profile || '').trim();
+
+      const match = existing.find(
+        (pk) =>
+          String(pk.nama_paket || '').trim().toLowerCase() === namaLow ||
+          (kodeInput && String(pk.kode_paket || '').trim().toLowerCase() === kodeInput.toLowerCase()) ||
+          (profInput && String(pk.mikrotik_profile || '').trim().toLowerCase() === profInput.toLowerCase())
+      );
+
+      const kecepatan = String(r.kecepatan || r.kecepatan_mbps || '').trim();
+      const hargaRaw = String(r.harga ?? r.harga_bulanan ?? 0).replace(/[^0-9.-]/g, '');
+      const harga = Math.max(0, Number(hargaRaw) || 0);
+      const rateLimit = String(r.rate_limit || '').trim();
+      const mikrotikProfile = profInput || namaPaket;
+      const tipeLayanan = String(r.tipe_layanan || 'Broadband (Up To)').trim() || 'Broadband (Up To)';
+      const status = String(r.status || 'Aktif').trim() || 'Aktif';
+      const keterangan = String(r.keterangan || r.deskripsi || '').trim();
+
+      if (match) {
+        if (mode === 'update') {
+          await db.query(
+            `UPDATE paket_layanan
+                SET nama_paket = $1, kecepatan = $2, harga = $3, rate_limit = $4,
+                    mikrotik_profile = $5, tipe_layanan = $6, status = $7, keterangan = $8
+              WHERE id = $9 AND tenant_id = $10`,
+            [namaPaket, kecepatan, harga, rateLimit, mikrotikProfile, tipeLayanan, status, keterangan, match.id, tenantId]
+          );
+          updatedCount++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+
+      seq++;
+      const kodePaket = kodeInput || 'PKT-' + String(seq).padStart(3, '0');
+      const ins = await db.query(
+        `INSERT INTO paket_layanan
+           (tenant_id, kode_paket, nama_paket, kecepatan, harga, rate_limit, mikrotik_profile, tipe_layanan, status, keterangan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, kode_paket, nama_paket, mikrotik_profile`,
+        [tenantId, kodePaket, namaPaket, kecepatan, harga, rateLimit, mikrotikProfile, tipeLayanan, status, keterangan]
+      );
+      existing.push(ins.rows[0]);
+      inserted++;
+    }
+
+    res.json({
+      ok: true,
+      message: `Impor Paket Excel selesai: ${inserted} baru ditambahkan, ${updatedCount} diperbarui, ${skipped} dilewati.`,
+      summary: { inserted, updated: updatedCount, skipped },
+      errors,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
 router.get('/mikrotik-profiles', async (req, res) => {
   try {
     const routerId = req.query.router_id ? Number(req.query.router_id) : null;

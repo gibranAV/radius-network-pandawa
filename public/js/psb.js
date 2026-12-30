@@ -20,6 +20,7 @@ function suffixPppoePsb() {
 }
 let psbMapInstance = null;
 let psbMapMarker = null;
+let _psbFotoDraft = "";
 let isPsbCoordEditable = false;
 let psbGeocodeAbortController = null;
 let psbManualCoordTimer = null;
@@ -245,8 +246,13 @@ function renderPsbTable() {
           </div>
         </td>
         <td data-label="Pelanggan & Wilayah">
-          <div class="fw-700 d-none d-lg-block">${namaPl}</div>
-          <small class="text-muted-custom d-block">${p.no_hp || "-"}${wilayahStr ? ` • ${wilayahStr}` : ""}</small>
+          <div class="d-flex align-items-center gap-2">
+            ${p.foto_url ? `<img src="${p.foto_url}" alt="Foto PSB" class="rounded border" style="width:38px;height:38px;object-fit:cover;flex:0 0 auto;">` : ""}
+            <div class="overflow-hidden">
+              <div class="fw-700 d-none d-lg-block">${namaPl}</div>
+              <small class="text-muted-custom d-block">${p.no_hp || "-"}${wilayahStr ? ` • ${wilayahStr}` : ""}</small>
+            </div>
+          </div>
           ${p.alamat ? `<small class="text-muted-custom d-block text-truncate" style="max-width:230px;" title="${p.alamat}">${p.alamat}</small>` : ""}
         </td>
         <td data-label="PPPoE Secret & Paket">
@@ -1059,6 +1065,23 @@ function openPsbForm(p = null) {
           </div>
         </div>
 
+        <!-- BAGIAN FOTO PSB -->
+        <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary mb-4">
+          <div class="d-flex align-items-center gap-2 pb-2 mb-3 border-bottom">
+            <span class="badge bg-emerald-soft text-emerald rounded-2 px-2 py-1"><i class="bi bi-camera-fill"></i></span>
+            <span class="small fw-800 text-uppercase tracking-wide">Foto Lokasi / Rumah Pelanggan (Opsional)</span>
+          </div>
+          <div class="row g-3 align-items-center">
+            <div class="col-12 col-md-8">
+              <input type="file" id="psb-foto-file" class="form-control" accept="image/png,image/jpeg,image/webp">
+              <div class="form-text small text-muted-custom">PNG/JPG/WEBP, maksimal 3 MB. Foto disimpan aman per ISP dan tidak terekspos publik.</div>
+            </div>
+            <div class="col-12 col-md-4 text-md-end">
+              <img id="psb-foto-preview" src="${p?.foto_url || ""}" alt="Foto PSB" class="rounded border ${p?.foto_url ? "" : "d-none"}" style="max-height:90px;max-width:160px;object-fit:cover;">
+            </div>
+          </div>
+        </div>
+
         <div class="d-flex flex-wrap justify-content-end gap-2 pt-2 border-top">
           <button type="button" class="btn btn-subtle" onclick="closeInlineForm('psb-form-container')">Batal</button>
           <button type="submit" class="btn btn-primary-solid">
@@ -1070,6 +1093,34 @@ function openPsbForm(p = null) {
     </div>`;
 
   container.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  _psbFotoDraft = "";
+  const fotoInput = document.getElementById("psb-foto-file");
+  if (fotoInput) {
+    fotoInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) throw new Error("Foto harus PNG/JPG/WEBP.");
+        if (file.size > 3 * 1024 * 1024) throw new Error("Ukuran foto maksimal 3 MB.");
+        _psbFotoDraft = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Gagal membaca foto."));
+          reader.readAsDataURL(file);
+        });
+        const preview = document.getElementById("psb-foto-preview");
+        if (preview) {
+          preview.src = _psbFotoDraft;
+          preview.classList.remove("d-none");
+        }
+      } catch (err) {
+        _psbFotoDraft = "";
+        e.target.value = "";
+        showToast(err.message, "error");
+      }
+    });
+  }
 
   if (p?.odp_id) {
     updatePortOdpOptions(p.odp_id, isEditExisting ? p.id : null, meta.port_odp);
@@ -1119,6 +1170,17 @@ function openPsbForm(p = null) {
         method: isEditExisting ? "PUT" : "POST",
         body: JSON.stringify(payload),
       });
+      const savedId = (res.data && res.data.id) || p?.id;
+      if (savedId && _psbFotoDraft) {
+        try {
+          await apiFetch(`/api/psb/${savedId}/foto`, {
+            method: "POST",
+            body: JSON.stringify({ foto_base64: _psbFotoDraft }),
+          });
+        } catch (fotoErr) {
+          showToast("Data PSB tersimpan, namun foto gagal diunggah: " + fotoErr.message, "error");
+        }
+      }
       closeInlineForm("psb-form-container");
       showToast(res.message || "Data PSB berhasil tersimpan");
       loadPsb();

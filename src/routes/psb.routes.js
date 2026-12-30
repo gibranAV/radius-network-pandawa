@@ -2,11 +2,14 @@
 const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
+const mtAntrean = require('../services/mikrotikSync.service');
 const { getBranding } = require('../services/tenant.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const { requirePermission } = require('../middlewares/permission');
 const { pesanAman } = require('../middlewares/pesanError');
 const crypto = require('../services/crypto.service');
+const fs = require('fs');
+const path = require('path');
 
 // Kredensial pelanggan terenkripsi di DB; dibuka di sini sebelum dikirim
 // ke frontend atau dipakai sinkron MikroTik.
@@ -25,6 +28,140 @@ function dekripsiKredensialPsb(row) {
 const router = express.Router();
 router.use(requireAuth);
 router.use(requirePermission('sec-psb', 'sec-pelanggan'));
+
+// ================= FOTO PSB (PENYIMPANAN PER TENANT) =================
+// Foto disimpan di disk dengan struktur storage/psb/<tenant_id>/ dan hanya
+// dapat diakses kembali melalui endpoint terautentikasi (tenant-scoped).
+const STORAGE_PSB = path.join(__dirname, '..', '..', 'storage', 'psb');
+let psbSchemaReady = null;
+
+async function ensurePsbSchema() {
+  if (psbSchemaReady) return psbSchemaReady;
+  psbSchemaReady = (async () => {
+    await db.query('ALTER TABLE pelanggan ADD COLUMN IF NOT EXISTS foto_path TEXT');
+  })().catch((err) => {
+    psbSchemaReady = null;
+    throw err;
+  });
+  return psbSchemaReady;
+}
+
+function mimeDariEkstensi(file) {
+  const ext = path.extname(file || '').toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+router.post('/:id/foto', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
+  try {
+    await ensurePsbSchema();
+    const id = Number(req.params.id);
+    const tenantId = req.user.tenant_id;
+    const cek = await db.query(
+      'SELECT id, foto_path FROM pelanggan WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+      [id, tenantId]
+    );
+    if (cek.rows.length === 0) return res.status(404).json({ ok: false, error: 'Data PSB tidak ditemukan.' });
+
+    const dataUrl = String(req.body.foto_base64 || req.body.foto || '').trim();
+    const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+    if (!m) {
+      return res.status(400).json({ ok: false, error: 'Foto harus berupa gambar PNG/JPG/WEBP (base64).' });
+    }
+    const buffer = Buffer.from(m[2], 'base64');
+    if (!buffer.length) return res.status(400).json({ ok: false, error: 'File foto kosong.' });
+    if (buffer.length > 3 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: 'Ukuran foto maksimal 3 MB.' });
+    }
+
+    const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+    const dir = path.join(STORAGE_PSB, String(tenantId));
+    fs.mkdirSync(dir, { recursive: true });
+    const namaFile = `psb-${id}-${Date.now()}.${ext}`;
+    const fullPath = path.join(dir, namaFile);
+    fs.writeFileSync(fullPath, buffer);
+
+    // Bersihkan file lama setelah foto baru berhasil disimpan.
+    const lama = cek.rows[0].foto_path;
+    if (lama) {
+      try {
+        const fullLama = path.resolve(STORAGE_PSB, lama);
+        if (fullLama.startsWith(path.resolve(STORAGE_PSB)) && fs.existsSync(fullLama)) {
+          fs.unlinkSync(fullLama);
+        }
+      } catch (_) {}
+    }
+
+    const relPath = path.join(String(tenantId), namaFile).replace(/\\/g, '/');
+    await db.query('UPDATE pelanggan SET foto_path = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+      relPath,
+      id,
+      tenantId,
+    ]);
+
+    res.json({
+      ok: true,
+      message: 'Foto PSB berhasil disimpan.',
+      foto_url: `/api/psb/${id}/foto?v=${Date.now()}`,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.get('/:id/foto', async (req, res) => {
+  try {
+    await ensurePsbSchema();
+    const id = Number(req.params.id);
+    const tenantId = req.user.tenant_id;
+    const r = await db.query(
+      'SELECT foto_path FROM pelanggan WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+      [id, tenantId]
+    );
+    const rel = r.rows[0] && r.rows[0].foto_path;
+    if (!rel) return res.status(404).json({ ok: false, error: 'Foto PSB belum ada.' });
+
+    const fullPath = path.resolve(STORAGE_PSB, rel);
+    if (!fullPath.startsWith(path.resolve(STORAGE_PSB) + path.sep) || !fs.existsSync(fullPath)) {
+      return res.status(404).json({ ok: false, error: 'File foto tidak ditemukan.' });
+    }
+    res.setHeader('Content-Type', mimeDariEkstensi(fullPath));
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+router.delete('/:id/foto', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (req, res) => {
+  try {
+    await ensurePsbSchema();
+    const id = Number(req.params.id);
+    const tenantId = req.user.tenant_id;
+    const r = await db.query(
+      'SELECT foto_path FROM pelanggan WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+      [id, tenantId]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ ok: false, error: 'Data PSB tidak ditemukan.' });
+    const rel = r.rows[0].foto_path;
+    if (rel) {
+      try {
+        const fullPath = path.resolve(STORAGE_PSB, rel);
+        if (fullPath.startsWith(path.resolve(STORAGE_PSB) + path.sep) && fs.existsSync(fullPath)) {
+          fs.unlinkSync(fullPath);
+        }
+      } catch (_) {}
+    }
+    await db.query('UPDATE pelanggan SET foto_path = NULL, updated_at = NOW() WHERE id = $1 AND tenant_id = $2', [
+      id,
+      tenantId,
+    ]);
+    res.json({ ok: true, message: 'Foto PSB dihapus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
 
 // Helper: Ambil konfigurasi router NAS milik pelanggan (atau router primary jika belum diset)
 async function getRouterConfigForPsb(tenantId, routerId = null) {
@@ -153,6 +290,7 @@ router.get('/', async (req, res) => {
       const terbuka = dekripsiKredensialPsb(r);
       return {
         ...terbuka,
+        foto_url: r.foto_path ? `/api/psb/${r.id}/foto?v=${encodeURIComponent(path.basename(r.foto_path))}` : '',
         catatan: JSON.stringify({
           kriteria: r.kriteria || 'Pelanggan',
           port_odp: r.port_odp || '',
@@ -291,6 +429,13 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async (
       routerCfg
     );
 
+    await mtAntrean.catatJikaGagalSync(
+      tenantId,
+      newPsb.id,
+      { router_id: routerIdFinal, mikrotik_profile: paket.mikrotik_profile || paket.nama_paket },
+      mtSync
+    );
+
     const infoMode = mtSync.simulated ? ' (Mode Uji Coba: MikroTik produksi aman tidak tersentuh)' : '';
 
     res.json({
@@ -370,7 +515,10 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         : { koordinat: old.koordinat || '', latitude: old.latitude ?? null, longitude: old.longitude ?? null };
     const extra = extractPsbExtraFields(req.body, old);
 
-    const pktRes = await db.query('SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1', [paket_id]);
+    const pktRes = await db.query(
+      'SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1 AND tenant_id = $2',
+      [paket_id, tenantId]
+    );
     const paket = pktRes.rows[0] || {};
     const namaPaketSnapshot = paket.nama_paket || old.nama_paket_snapshot || '';
 
@@ -432,6 +580,13 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         mikrotik_profile: paket.mikrotik_profile || paket.nama_paket,
       },
       routerCfg
+    );
+
+    await mtAntrean.catatJikaGagalSync(
+      tenantId,
+      updated.rows[0].id,
+      { router_id: router_id || null, mikrotik_profile: paket.mikrotik_profile || paket.nama_paket },
+      mtSync
     );
 
     const infoMode = mtSync.simulated ? ' (Mode Uji Coba: MikroTik produksi aman)' : '';

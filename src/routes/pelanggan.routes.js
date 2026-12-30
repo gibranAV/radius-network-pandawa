@@ -2,6 +2,7 @@
 const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
+const mtAntrean = require('../services/mikrotikSync.service');
 const { getBranding } = require('../services/tenant.service');
 const { ensureBillingSchema, getTodayWibIso } = require('../services/cron.service');
 const { requireAuth, requireRole } = require('../middlewares/auth');
@@ -441,6 +442,13 @@ router.post('/', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), jagaGan
       routerCfg
     );
 
+    await mtAntrean.catatJikaGagalSync(
+      tenantId,
+      newPelanggan.id,
+      { router_id: routerIdFinal, mikrotik_profile: paket.mikrotik_profile || paket.nama_paket },
+      mtSync
+    );
+
     res.json({
       ok: true,
       message: `Pelanggan ${nama_ktp} (${kode_pelanggan}) berhasil disimpan.`,
@@ -521,7 +529,10 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
         ? parseLatLngFromBody(req.body)
         : { koordinat: old.koordinat || '', latitude: old.latitude ?? null, longitude: old.longitude ?? null };
 
-    const pktRes = await db.query('SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1', [paket_id]);
+    const pktRes = await db.query('SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1 AND tenant_id = $2', [
+      paket_id,
+      tenantId,
+    ]);
     const paket = pktRes.rows[0] || {};
     const namaPaketSnapshot = paket.nama_paket || old.nama_paket_snapshot || '';
 
@@ -592,6 +603,13 @@ router.put('/:id', requireRole('Super Admin', 'Admin Billing', 'Teknisi'), async
       routerCfg
     );
 
+    await mtAntrean.catatJikaGagalSync(
+      tenantId,
+      updated.rows[0].id,
+      { router_id: router_id || null, mikrotik_profile: paket.mikrotik_profile || paket.nama_paket },
+      mtSync
+    );
+
     res.json({
       ok: true,
       message: `Data pelanggan ${nama_ktp} berhasil diperbarui.${jadiFreedom ? ' Kriteria Freedom: akses gratis, tagihan dibersihkan.' : ''}`,
@@ -624,7 +642,10 @@ router.post('/:id/status', requireRole('Super Admin', 'Admin Billing'), async (r
 
     const pl = q.rows[0];
     const paketId = pl.paket_id || pl.id_paket;
-    const pktRes = await db.query('SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1', [paketId]);
+    const pktRes = await db.query('SELECT mikrotik_profile, nama_paket FROM paket_layanan WHERE id = $1 AND tenant_id = $2', [
+      paketId,
+      tenantId,
+    ]);
     const paket = pktRes.rows[0] || {};
     const routerCfg = await getRouterConfigForPelanggan(tenantId, pl.router_id);
 
@@ -635,6 +656,13 @@ router.post('/:id/status', requireRole('Super Admin', 'Admin Billing'), async (r
         mikrotik_profile: paket.mikrotik_profile || paket.nama_paket,
       },
       routerCfg
+    );
+
+    await mtAntrean.catatJikaGagalSync(
+      tenantId,
+      pl.id,
+      { router_id: pl.router_id || null, mikrotik_profile: paket.mikrotik_profile || paket.nama_paket },
+      mtSync
     );
 
     res.json({

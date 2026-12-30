@@ -1119,6 +1119,30 @@ function escapeHtmlBill(str) {
     .replace(/'/g, "&#39;");
 }
 
+function htmlPembayaranBilling(brand, compact = false) {
+  const b = brand || {};
+  const adaRek = Boolean(b.rekeningBank || b.rekeningNomor);
+  const adaQris = Boolean(b.qrisUrl);
+  if (!adaRek && !adaQris) return "";
+  const baris = [];
+  if (adaRek) {
+    const bank = [b.rekeningBank, b.rekeningNomor].filter(Boolean).join(" ");
+    baris.push(
+      `<div style="margin:2px 0;">${compact ? "TF: " : "Transfer: "}<strong>${escapeHtmlBill(bank)}</strong>${
+        b.rekeningNama ? ` a/n ${escapeHtmlBill(b.rekeningNama)}` : ""
+      }</div>`
+    );
+  }
+  if (adaQris) {
+    baris.push(
+      `<div style="margin:6px 0;">${compact ? "" : "QRIS: "}<img src="${escapeHtmlBill(
+        b.qrisUrl
+      )}" alt="QRIS" style="width:${compact ? "90px" : "130px"};max-width:100%;height:auto;display:block;margin-top:2px;"></div>`
+    );
+  }
+  return baris.join("");
+}
+
 function eksekusiIframePrintBilling(htmlDoc) {
   let frame = document.getElementById("billing-hidden-print-frame");
   if (!frame) {
@@ -1180,6 +1204,13 @@ function bukaPilihanCetakBilling(pelangganId) {
       <button type="button" class="btn btn-subtle py-2.5 fw-700" onclick="unduhGambarBilling(${r.pelanggan_id}, '${isLunas ? "thermal" : "invoice"}')">
         <i class="bi bi-download me-2"></i>Unduh Gambar JPEG untuk Dikirim ke WA
       </button>
+      ${
+        isLunas
+          ? `<button type="button" class="btn btn-subtle py-2.5 fw-700 text-success" onclick="unduhGambarBilling(${r.pelanggan_id}, 'thermal', 'wa')">
+               <i class="bi bi-whatsapp me-2"></i>Kirim Gambar Kwitansi via WhatsApp
+             </button>`
+          : ""
+      }
       <button type="button" class="btn btn-subtle py-2.5 fw-700" onclick="unduhPdfBilling(${r.pelanggan_id}, '${isLunas ? "thermal" : "invoice"}')">
         <i class="bi bi-filetype-pdf text-danger me-2"></i>Unduh PDF ${isLunas ? "Struk 58mm" : "Invoice A5"} untuk Dikirim ke WA
       </button>
@@ -1246,6 +1277,7 @@ function cetakDokumenBilling(pelangganId, format = "thermal", customNoDoc = "") 
         <span>${escapeHtmlBill(formatRupiahBill(r.nominal))}</span>
       </div>
       <div class="status-box">${isLunas ? "** LUNAS / PAID **" : "** BELUM BAYAR **"}</div>
+      ${htmlPembayaranBilling(brand, true) ? `<div class="line"></div>${htmlPembayaranBilling(brand, true)}` : ""}
       <div class="center" style="font-size:10px; margin-top:6px;">
         Terima kasih atas kepercayaan Anda menggunakan layanan ${escapeHtmlBill(brand.namaIsp)}.
       </div>
@@ -1346,7 +1378,7 @@ function cetakDokumenBilling(pelangganId, format = "thermal", customNoDoc = "") 
   eksekusiIframePrintBilling(htmlInvoice);
 }
 
-async function unduhGambarBilling(pelangganId, format = "thermal") {
+async function unduhGambarBilling(pelangganId, format = "thermal", mode = "download") {
   const r = allBillingData.find((x) => Number(x.pelanggan_id) === Number(pelangganId));
   if (!r) return showToast("Data tagihan tidak ditemukan.", "error");
   if (typeof html2canvas === "undefined") {
@@ -1405,6 +1437,7 @@ async function unduhGambarBilling(pelangganId, format = "thermal") {
         <span>${escapeHtmlBill(formatRupiahBill(r.nominal))}</span>
       </div>
       <div class="status-box">${isLunas ? "** LUNAS / PAID **" : "** BELUM BAYAR **"}</div>
+      ${htmlPembayaranBilling(brand, true) ? `<div class="line"></div>${htmlPembayaranBilling(brand, true)}` : ""}
       <div class="center" style="font-size:10px; margin-top:6px;">
         Terima kasih atas kepercayaan Anda menggunakan layanan ${escapeHtmlBill(brand.namaIsp)}.
       </div>
@@ -1478,6 +1511,14 @@ async function unduhGambarBilling(pelangganId, format = "thermal") {
             </tr>
           </tbody>
         </table>
+        ${
+          htmlPembayaranBilling(brand, false)
+            ? `<div style="margin-bottom:10px;padding:8px 12px;border:1px dashed #94a3b8;border-radius:8px;font-size:11px;">
+                 <div style="font-size:10px;color:#64748b;font-weight:700;margin-bottom:2px;">INFORMASI PEMBAYARAN</div>
+                 ${htmlPembayaranBilling(brand, false)}
+               </div>`
+            : ""
+        }
         <div class="foot">
           <div>
             <div class="stamp">${isLunas ? "STATUS: LUNAS / PAID" : "STATUS: MENUNGGU PEMBAYARAN"}</div>
@@ -1526,6 +1567,23 @@ async function unduhGambarBilling(pelangganId, format = "thermal") {
     ctx.drawImage(sumber, marginPx, marginPx);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
     if (!blob) throw new Error("Gagal membuat gambar JPEG.");
+
+    if (mode === "wa") {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Gagal membaca gambar kwitansi."));
+        reader.readAsDataURL(blob);
+      });
+      showToast("Mengirim kwitansi gambar ke WhatsApp...");
+      const waRes = await apiFetch("/api/billing/kirim-kwitansi-wa", {
+        method: "POST",
+        body: JSON.stringify({ pelanggan_id: pelangganId, image_base64: dataUrl }),
+      });
+      showToast(waRes.message || "Kwitansi gambar masuk antrean WhatsApp.");
+      return;
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

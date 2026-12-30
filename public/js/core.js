@@ -406,6 +406,11 @@ function brandInfo() {
     alamat: b.alamat || "",
     noWa: b.no_wa_cs || "",
     kodeIsp: b.kode_isp || namaIsp.replace(/[^A-Za-z0-9]/g, "").toUpperCase(),
+    rekeningBank: b.rekening_bank || "",
+    rekeningNomor: b.rekening_nomor || "",
+    rekeningNama: b.rekening_nama || "",
+    qrisUrl: b.qris_url || "",
+    graceHari: Number.isFinite(Number(b.grace_hari)) ? Number(b.grace_hari) : 1,
   };
 }
 window.brandInfo = brandInfo;
@@ -655,15 +660,25 @@ async function handleLogin(e) {
   e.preventDefault();
   const username = document.getElementById("login-username").value.trim();
   const password = document.getElementById("login-password").value;
+  const kode_isp = kodeIspTerpilih();
   try {
     const res = await apiFetch("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, kode_isp }),
     });
     authToken = ""; // Token tidak disimpan di browser; sesi memakai cookie httpOnly
     currentUser = res.user;
     bootApp();
   } catch (err) {
+    if (/kode isp/i.test(String(err.message || ""))) {
+      const box = document.getElementById("box-kode-isp");
+      if (box) box.classList.remove("d-none");
+      const input = document.getElementById("input-kode-isp");
+      if (input) {
+        input.value = kodeIspTerpilih();
+        input.focus();
+      }
+    }
     showToast(err.message, "error");
   }
 }

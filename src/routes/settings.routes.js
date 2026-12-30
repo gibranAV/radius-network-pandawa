@@ -3,7 +3,7 @@ const express = require("express");
 const db = require("../config/db");
 const { requireAuth, requireRole } = require("../middlewares/auth");
 const { pesanAman } = require("../middlewares/pesanError");
-const { getBranding, updateTenantBranding } = require("../services/tenant.service");
+const { getBranding, updateTenantBranding, updateTenantPembayaran } = require("../services/tenant.service");
 const paketService = require("../services/paket.service");
 const waGateway = require("../services/waGateway.service");
 const backupSvc = require("../services/backup.service");
@@ -92,6 +92,47 @@ router.put("/tenant", requireAuth, requireRole("Super Admin"), async (req, res) 
   }
 });
 
+// GET /api/settings/pembayaran - Informasi pembayaran & grace period tenant
+router.get("/pembayaran", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const b = await getBranding(tenantId);
+    res.json({
+      ok: true,
+      data: {
+        rekening_bank: b.rekening_bank || "",
+        rekening_nomor: b.rekening_nomor || "",
+        rekening_nama: b.rekening_nama || "",
+        qris_url: b.qris_url || "",
+        grace_hari: Number(b.grace_hari ?? 1),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// PUT /api/settings/pembayaran - Simpan rekening, QRIS & grace period isolir
+router.put("/pembayaran", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const data = await updateTenantPembayaran(tenantId, req.body || {});
+    res.json({
+      ok: true,
+      message: "Pengaturan pembayaran berhasil disimpan.",
+      data: {
+        rekening_bank: data.rekening_bank || "",
+        rekening_nomor: data.rekening_nomor || "",
+        rekening_nama: data.rekening_nama || "",
+        qris_url: data.qris_url || "",
+        grace_hari: Number(data.grace_hari ?? 1),
+      },
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
 // GET /api/settings/backup/status - Status & jadwal backup database
 router.get("/backup/status", requireAuth, requireRole("Super Admin"), async (req, res) => {
   try {
@@ -113,6 +154,51 @@ router.post("/backup/jalankan", requireAuth, requireRole("Super Admin"), async (
       message: `Backup berhasil: ${hasil.file} (${Math.round(hasil.ukuran / 1024)} KB).`,
       data: hasil,
     });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// POST /api/settings/backup/tenant - Backup data milik ISP sendiri (JSON)
+router.post("/backup/tenant", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const hasil = await backupSvc.jalankanBackupTenant(tenantId);
+    if (!hasil.ok) {
+      return res.status(500).json({ ok: false, error: hasil.error || "Backup tenant gagal." });
+    }
+    res.json({
+      ok: true,
+      message: `Backup ISP ${hasil.tenant?.kode_isp || ""} berhasil: ${hasil.nama_file} (${hasil.jumlah_baris} baris).`,
+      data: hasil,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/settings/backup/tenant/daftar - Daftar file backup milik ISP
+router.get("/backup/tenant/daftar", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const branding = await getBranding(tenantId);
+    const daftar = backupSvc.daftarBackupTenant(tenantId, branding.kode_isp);
+    res.json({ ok: true, data: daftar });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// GET /api/settings/backup/tenant/unduh/:nama - Unduh file backup milik ISP
+router.get("/backup/tenant/unduh/:nama", requireAuth, requireRole("Super Admin"), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id || 1;
+    const branding = await getBranding(tenantId);
+    const full = backupSvc.pathBackupTenantAman(req.params.nama, branding.kode_isp);
+    if (!full || !require("fs").existsSync(full)) {
+      return res.status(404).json({ ok: false, error: "File backup tidak ditemukan." });
+    }
+    res.download(full, req.params.nama);
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

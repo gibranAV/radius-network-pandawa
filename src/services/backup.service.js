@@ -106,7 +106,7 @@ function bersihkanLama(dir, retensiHari) {
     const batas = Date.now() - retensiHari * 24 * 60 * 60 * 1000;
     let dihapus = 0;
     for (const nama of fs.readdirSync(dir)) {
-      if (!/\.(sql|zip)$/i.test(nama)) continue;
+      if (!/\.(sql|zip|json)$/i.test(nama)) continue;
       const p = path.join(dir, nama);
       try {
         const st = fs.statSync(p);
@@ -233,6 +233,159 @@ async function jalankanBackupDb(opsi = {}) {
 let jadwal = null;
 let stateTerakhir = null;
 
+// ================= BACKUP PER TENANT (JSON) =================
+// Menghasilkan salinan data milik satu ISP saja (semua tabel ber-tenant_id)
+// sehingga bisa dipulihkan/dipindahkan tanpa menyentuh tenant lain.
+function slugAman(s) {
+  return String(s || "isp")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40) || "ISP";
+}
+
+async function jalankanBackupTenant(tenantId, opsi = {}) {
+  const db = require("../config/db");
+  const tgl = formatStampWib();
+  const dirUtama = process.env.DB_BACKUP_DIR || "backup";
+  const dirKedua = process.env.DB_BACKUP_DIR_2 || "";
+  const retensi = Math.max(1, Number(process.env.DB_BACKUP_RETENTION_DAYS) || 14);
+
+  if (!pastikanFolder(dirUtama)) {
+    return { ok: false, error: `Folder backup utama tidak dapat dibuat/diakses: ${dirUtama}` };
+  }
+
+  const tRes = await db.query("SELECT * FROM tenants WHERE id = $1 LIMIT 1", [tenantId]);
+  if (tRes.rows.length === 0) return { ok: false, error: "Tenant tidak ditemukan." };
+  const tenant = tRes.rows[0];
+  const kode = slugAman(tenant.kode_isp || tenant.nama_isp);
+
+  const tblRes = await db.query(
+    `SELECT table_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name = 'tenant_id'
+      ORDER BY table_name`
+  );
+
+  const data = {};
+  let totalBaris = 0;
+  for (const row of tblRes.rows) {
+    const nama = String(row.table_name || "");
+    if (!/^[a-z0-9_]+$/i.test(nama)) continue;
+    try {
+      const r = await db.query(`SELECT * FROM "${nama}" WHERE tenant_id = $1`, [tenantId]);
+      data[nama] = r.rows;
+      totalBaris += r.rows.length;
+    } catch (err) {
+      logger.warn({ table: nama, err: err.message }, "Tabel dilewati saat backup tenant");
+      data[nama] = [];
+    }
+  }
+
+  const dokumen = {
+    format: "bnp-tenant-backup-v1",
+    exported_at: new Date().toISOString(),
+    tenant: {
+      id: tenant.id,
+      kode_isp: tenant.kode_isp,
+      nama_isp: tenant.nama_isp,
+    },
+    catatan:
+      "Kredensial terenkripsi membutuhkan DB_ENCRYPTION_KEY yang sama saat dipulihkan. Hapus kolom id/sequence bila bentrok saat restore.",
+    jumlah_baris: totalBaris,
+    data,
+  };
+
+  const baseName = `tenant_${kode}_${tgl}`;
+  const fileJson = path.join(dirUtama, `${baseName}.json`);
+  try {
+    fs.writeFileSync(fileJson, JSON.stringify(dokumen, null, 2), "utf8");
+  } catch (err) {
+    logger.error({ err: err.message }, "Gagal menulis backup tenant");
+    return { ok: false, error: err.message };
+  }
+
+  let ukuran = 0;
+  try {
+    ukuran = fs.statSync(fileJson).size;
+  } catch (_) {}
+
+  let fileZip = null;
+  if (!opsi.tanpaZip && IS_WIN) {
+    try {
+      fileZip = path.join(dirUtama, `${baseName}.zip`);
+      const zipRes = await jalankanProses(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          `Compress-Archive -LiteralPath '${fileJson.replace(/'/g, "''")}' -DestinationPath '${fileZip.replace(/'/g, "''")}' -Force`,
+        ],
+        process.env,
+        60 * 1000
+      );
+      if (!zipRes.ok) fileZip = null;
+    } catch (_) {
+      fileZip = null;
+    }
+  }
+
+  if (dirKedua && dirKedua !== dirUtama && pastikanFolder(dirKedua)) {
+    try {
+      fs.copyFileSync(fileJson, path.join(dirKedua, path.basename(fileJson)));
+      if (fileZip && fs.existsSync(fileZip)) {
+        fs.copyFileSync(fileZip, path.join(dirKedua, path.basename(fileZip)));
+      }
+    } catch (err) {
+      logger.warn({ err: err.message, dirKedua }, "Gagal menyalin backup tenant ke lokasi kedua");
+    }
+  }
+
+  bersihkanLama(dirUtama, retensi);
+  if (dirKedua) bersihkanLama(dirKedua, retensi);
+
+  logger.info({ tenant: tenant.id, file: fileJson, ukuran, baris: totalBaris }, "Backup tenant selesai");
+
+  return {
+    ok: true,
+    tenant: { id: tenant.id, kode_isp: kode, nama_isp: tenant.nama_isp },
+    file: fileJson,
+    nama_file: path.basename(fileJson),
+    fileZip,
+    ukuran,
+    jumlah_baris: totalBaris,
+    tabel: Object.keys(data).length,
+  };
+}
+
+function daftarBackupTenant(tenantId, kodeIsp) {
+  const dirUtama = process.env.DB_BACKUP_DIR || "backup";
+  const prefix = `tenant_${slugAman(kodeIsp)}_`;
+  try {
+    if (!fs.existsSync(dirUtama)) return [];
+    return fs
+      .readdirSync(dirUtama)
+      .filter((n) => n.startsWith(prefix) && /\.(json|zip)$/i.test(n))
+      .map((n) => {
+        const st = fs.statSync(path.join(dirUtama, n));
+        return { nama: n, ukuran: st.size, diubah: st.mtime.toISOString() };
+      })
+      .sort((a, b) => (a.diubah < b.diubah ? 1 : -1))
+      .slice(0, 30);
+  } catch (_) {
+    return [];
+  }
+}
+
+function pathBackupTenantAman(namaFile, kodeIsp) {
+  const dirUtama = path.resolve(process.env.DB_BACKUP_DIR || "backup");
+  const nama = path.basename(String(namaFile || ""));
+  const prefix = `tenant_${slugAman(kodeIsp)}_`;
+  if (!nama.startsWith(prefix) || !/\.(json|zip)$/i.test(nama)) return null;
+  const full = path.resolve(dirUtama, nama);
+  if (!full.startsWith(dirUtama + path.sep)) return null;
+  return full;
+}
+
 function statusBackup() {
   return {
     aktif: Boolean(jadwal),
@@ -257,12 +410,27 @@ function mulaiJadwalBackup() {
   jadwal = cron.schedule(
     ekspresi,
     async () => {
+      let client = null;
       try {
-        const hasil = await jalankanBackupDb();
-        stateTerakhir = { saat: new Date().toISOString(), ...hasil };
+        // Kunci advisory agar backup tidak berjalan ganda saat multi-instance.
+        const db = require("../config/db");
+        client = await db.getClient();
+        const lock = await client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", ["bnp_cron:backup-db"]);
+        if (!lock.rows[0] || !lock.rows[0].ok) {
+          logger.info("Backup terjadwal dilewati: instance lain sedang berjalan");
+          return;
+        }
+        try {
+          const hasil = await jalankanBackupDb();
+          stateTerakhir = { saat: new Date().toISOString(), ...hasil };
+        } finally {
+          await client.query("SELECT pg_advisory_unlock(hashtext($1))", ["bnp_cron:backup-db"]).catch(() => {});
+        }
       } catch (err) {
         stateTerakhir = { saat: new Date().toISOString(), ok: false, error: err.message };
         logger.error({ err: err.message }, "Penjadwal backup gagal");
+      } finally {
+        if (client) client.release();
       }
     },
     { timezone: "Asia/Jakarta" }
@@ -272,4 +440,12 @@ function mulaiJadwalBackup() {
   return jadwal;
 }
 
-module.exports = { jalankanBackupDb, mulaiJadwalBackup, statusBackup, cariPgDump };
+module.exports = {
+  jalankanBackupDb,
+  jalankanBackupTenant,
+  daftarBackupTenant,
+  pathBackupTenantAman,
+  mulaiJadwalBackup,
+  statusBackup,
+  cariPgDump,
+};

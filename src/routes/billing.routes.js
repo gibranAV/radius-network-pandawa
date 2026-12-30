@@ -2,6 +2,9 @@
 const express = require('express');
 const db = require('../config/db');
 const mt = require('../services/mikrotik.service');
+const mtAntrean = require('../services/mikrotikSync.service');
+const waGateway = require('../services/waGateway.service');
+const { getBranding } = require('../services/tenant.service');
 const _crypto = require('../services/crypto.service');
 const {
   ensureBillingSchema,
@@ -63,13 +66,33 @@ function extractStatusPelanggan(pl) {
 
 async function getRouterUntukPelanggan(routerId, tenantId) {
   if (routerId) {
-    const r = await db.query('SELECT * FROM mikrotik_routers WHERE id = $1 LIMIT 1', [routerId]);
+    const r = await db.query('SELECT * FROM mikrotik_routers WHERE id = $1 AND tenant_id = $2 LIMIT 1', [
+      routerId,
+      tenantId,
+    ]);
     if (r.rows.length > 0) return r.rows[0];
   }
   const primary = await db.query('SELECT * FROM mikrotik_routers WHERE tenant_id = $1 ORDER BY is_primary DESC LIMIT 1', [
     tenantId,
   ]);
   return primary.rows[0] || null;
+}
+
+async function catatJikaSyncGagalBilling(tenantId, plg, pk, hasil) {
+  if (hasil && hasil.ok) return;
+  await mtAntrean.catatJikaGagalSync(
+    tenantId,
+    plg.id,
+    {
+      router_id: plg.router_id || null,
+      mikrotik_profile:
+        (pk && (pk.mikrotik_profile || pk.nama_paket || pk.nama)) ||
+        plg.mikrotik_profile ||
+        plg.paket ||
+        '',
+    },
+    hasil
+  );
 }
 
 async function syncStatusPelangganDanMikrotik(plg, pk, statusBaru, izinkanDariNonaktif = false) {
@@ -83,9 +106,17 @@ async function syncStatusPelangganDanMikrotik(plg, pk, statusBaru, izinkanDariNo
   if (statusSekarang !== statusBaru) {
     const hasUpdatedAt = Object.prototype.hasOwnProperty.call(plg, 'updated_at');
     if (hasUpdatedAt) {
-      await db.query('UPDATE pelanggan SET status = $1, updated_at = NOW() WHERE id = $2', [statusBaru, plg.id]);
+      await db.query('UPDATE pelanggan SET status = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+        statusBaru,
+        plg.id,
+        plg.tenant_id,
+      ]);
     } else {
-      await db.query('UPDATE pelanggan SET status = $1 WHERE id = $2', [statusBaru, plg.id]);
+      await db.query('UPDATE pelanggan SET status = $1 WHERE id = $2 AND tenant_id = $3', [
+        statusBaru,
+        plg.id,
+        plg.tenant_id,
+      ]);
     }
   }
 
@@ -482,13 +513,18 @@ router.post('/setup-klien', requireRole('Super Admin', 'Admin Billing'), async (
         : `${periodeAktif}-${String(tglFixedNum).padStart(2, '0')}`;
 
     if (tglPasangInput && Object.prototype.hasOwnProperty.call(plg, 'tgl_pasang')) {
-      await db.query('UPDATE pelanggan SET tgl_pasang = $1, tgl_jatuh_tempo = $2 WHERE id = $3', [
+      await db.query('UPDATE pelanggan SET tgl_pasang = $1, tgl_jatuh_tempo = $2 WHERE id = $3 AND tenant_id = $4', [
         tglPasangInput,
         tglFixedNum,
         pelangganId,
+        tenantId,
       ]);
     } else if (Object.prototype.hasOwnProperty.call(plg, 'tgl_jatuh_tempo')) {
-      await db.query('UPDATE pelanggan SET tgl_jatuh_tempo = $1 WHERE id = $2', [tglFixedNum, pelangganId]);
+      await db.query('UPDATE pelanggan SET tgl_jatuh_tempo = $1 WHERE id = $2 AND tenant_id = $3', [
+        tglFixedNum,
+        pelangganId,
+        tenantId,
+      ]);
     }
 
     const existingRes = await db.query(
@@ -519,7 +555,10 @@ router.post('/setup-klien', requireRole('Super Admin', 'Admin Billing'), async (
     } else {
       let harga = 0;
       if (plg.paket_id) {
-        const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 LIMIT 1', [plg.paket_id]);
+        const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 AND tenant_id = $2 LIMIT 1', [
+          plg.paket_id,
+          tenantId,
+        ]);
         if (pkRes.rows.length > 0) {
           const pk = pkRes.rows[0];
           const isIso = String(pk.nama_paket || pk.nama || '').toLowerCase().includes('isolir');
@@ -592,7 +631,10 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
 
     let pk = {};
     if (plg.paket_id) {
-      const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 LIMIT 1', [plg.paket_id]);
+      const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 AND tenant_id = $2 LIMIT 1', [
+        plg.paket_id,
+        tenantId,
+      ]);
       if (pkRes.rows.length > 0) pk = pkRes.rows[0];
     }
 
@@ -687,8 +729,10 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
 
     if (statusBayar === 'Nonaktif') {
       mikrotikInfo = await syncStatusPelangganDanMikrotik(plg, pk, 'Non Aktif', true);
+      await catatJikaSyncGagalBilling(tenantId, plg, pk, mikrotikInfo);
     } else if (statusBayar === 'Lunas') {
       mikrotikInfo = await syncStatusPelangganDanMikrotik(plg, pk, 'Aktif', Boolean(req.body.izinkan_aktifkan_kembali));
+      await catatJikaSyncGagalBilling(tenantId, plg, pk, mikrotikInfo);
 
       const wajibCatatKas =
         req.body.catat_keuangan === true || (!wasLunas && req.body.catat_keuangan !== false);
@@ -729,6 +773,7 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
     } else if (statusBayar === 'Belum Bayar' || statusBayar === 'Isolir') {
       if (statusBayar === 'Isolir') {
         mikrotikInfo = await syncStatusPelangganDanMikrotik(plg, pk, 'ISOLIR', false);
+        await catatJikaSyncGagalBilling(tenantId, plg, pk, mikrotikInfo);
       }
       if (wasLunas) {
         cashflowUpdated = await hapusCashflowPembatalan(
@@ -817,7 +862,11 @@ router.post('/save', requireRole('Super Admin', 'Admin Billing'), async (req, re
       tipeBilling === 'Fixed Billing' &&
       Object.prototype.hasOwnProperty.call(plg, 'tgl_jatuh_tempo')
     ) {
-      await db.query('UPDATE pelanggan SET tgl_jatuh_tempo = $1 WHERE id = $2', [tglFixedNum, pelangganId]);
+      await db.query('UPDATE pelanggan SET tgl_jatuh_tempo = $1 WHERE id = $2 AND tenant_id = $3', [
+        tglFixedNum,
+        pelangganId,
+        tenantId,
+      ]);
     }
 
     res.json({
@@ -853,7 +902,10 @@ router.post('/:pelangganId/nonaktif', requireRole('Super Admin', 'Admin Billing'
 
     let pk = {};
     if (plg.paket_id) {
-      const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 LIMIT 1', [plg.paket_id]);
+      const pkRes = await db.query('SELECT * FROM paket_layanan WHERE id = $1 AND tenant_id = $2 LIMIT 1', [
+        plg.paket_id,
+        tenantId,
+      ]);
       if (pkRes.rows.length > 0) pk = pkRes.rows[0];
     }
 
@@ -874,6 +926,7 @@ router.post('/:pelangganId/nonaktif', requireRole('Super Admin', 'Admin Billing'
     }
 
     const mtRes = await syncStatusPelangganDanMikrotik(plg, pk, 'Non Aktif', true);
+    await catatJikaSyncGagalBilling(tenantId, plg, pk, mtRes);
 
     if (existing) {
       await db.query(
@@ -1183,116 +1236,14 @@ router.get('/keuangan/piutang', async (req, res) => {
 router.get('/keuangan/laporan', async (req, res) => {
   try {
     await ensureKeuanganSchema();
-    const tenantId = req.user.tenant_id;
-
-    // Tentukan rentang periode
-    const mode = String(req.query.mode || 'bulanan').toLowerCase();
-    let dari, sampai, label;
-    if (mode === 'rentang' && req.query.dari && req.query.sampai) {
-      dari = String(req.query.dari);
-      sampai = String(req.query.sampai);
-      label = `${dari} s/d ${sampai}`;
-    } else {
-      const periode = String(req.query.periode || getTodayWibIso().slice(0, 7));
-      const [th, bl] = periode.split('-').map(Number);
-      const awal = new Date(Date.UTC(th, bl - 1, 1));
-      const akhir = new Date(Date.UTC(th, bl, 0));
-      dari = awal.toISOString().slice(0, 10);
-      sampai = akhir.toISOString().slice(0, 10);
-      label = new Date(Date.UTC(th, bl - 1, 1)).toLocaleDateString('id-ID', {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      });
-    }
-
-    const [kas, bill, plgBaru, tiket, piutang] = await Promise.all([
-      db.query(
-        `SELECT
-           COALESCE(SUM(CASE WHEN UPPER(jenis) IN ('MASUK','PEMASUKAN') THEN nominal ELSE 0 END), 0)::numeric AS masuk,
-           COALESCE(SUM(CASE WHEN UPPER(jenis) NOT IN ('MASUK','PEMASUKAN') THEN nominal ELSE 0 END), 0)::numeric AS keluar,
-           COUNT(*)::int AS jumlah_transaksi
-         FROM keuangan_cashflow
-         WHERE tenant_id = $1 AND tanggal >= $2::date AND tanggal <= $3::date`,
-        [tenantId, dari, sampai]
-      ),
-      db.query(
-        `SELECT
-           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) = 'LUNAS')::int AS lunas,
-           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) NOT IN ('LUNAS','NONAKTIF'))::int AS belum,
-           COUNT(*) FILTER (WHERE UPPER(b.status_bayar) = 'ISOLIR')::int AS isolir,
-           COALESCE(SUM(b.total_tagihan) FILTER (WHERE UPPER(b.status_bayar) = 'LUNAS'), 0)::numeric AS nilai_lunas,
-           COALESCE(SUM(b.total_tagihan) FILTER (WHERE UPPER(b.status_bayar) NOT IN ('LUNAS','NONAKTIF')), 0)::numeric AS nilai_belum
-         FROM billing_pelanggan b
-         LEFT JOIN pelanggan p ON p.id = b.pelanggan_id AND p.tenant_id = b.tenant_id
-         WHERE b.tenant_id = $1
-           AND LOWER(TRIM(COALESCE(p.kriteria,''))) <> 'freedom'`,
-        [tenantId]
-      ),
-      db.query(
-        `SELECT COUNT(*)::int AS jumlah
-           FROM pelanggan
-          WHERE tenant_id = $1 AND tgl_pasang >= $2::date AND tgl_pasang <= $3::date`,
-        [tenantId, dari, sampai]
-      ),
-      db.query(
-        `SELECT
-           COUNT(*)::int AS total,
-           COUNT(*) FILTER (WHERE status = 'Selesai')::int AS selesai,
-           COUNT(*) FILTER (WHERE sla_status = 'Tepat Waktu')::int AS tepat_waktu,
-           COUNT(*) FILTER (WHERE sla_status = 'Terlambat')::int AS terlambat
-         FROM tiket_gangguan
-         WHERE tenant_id = $1 AND created_at::date >= $2::date AND created_at::date <= $3::date`,
-        [tenantId, dari, sampai]
-      ),
-      db.query(
-        `SELECT
-           COALESCE(SUM(CASE WHEN tipe_pihak = 'DEBITUR' THEN sisa_tagihan ELSE 0 END), 0)::numeric AS total_piutang,
-           COALESCE(SUM(CASE WHEN tipe_pihak = 'KREDITUR' THEN sisa_tagihan ELSE 0 END), 0)::numeric AS total_hutang
-         FROM keuangan_piutang WHERE tenant_id = $1`,
-        [tenantId]
-      ).catch(() => ({ rows: [{ total_piutang: 0, total_hutang: 0 }] })),
-    ]);
-
-    const k = kas.rows[0] || {};
-    const b = bill.rows[0] || {};
-    const t = tiket.rows[0] || {};
-    const p = piutang.rows[0] || {};
-
-    const masuk = Number(k.masuk || 0);
-    const keluar = Number(k.keluar || 0);
-    const totalTagihan = Number(b.lunas || 0) + Number(b.belum || 0);
-
-    res.json({
-      ok: true,
-      periode: { mode, dari, sampai, label },
-      kas: {
-        masuk,
-        keluar,
-        laba_bersih: masuk - keluar,
-        jumlah_transaksi: Number(k.jumlah_transaksi || 0),
-      },
-      billing: {
-        lunas: Number(b.lunas || 0),
-        belum: Number(b.belum || 0),
-        isolir: Number(b.isolir || 0),
-        nilai_lunas: Number(b.nilai_lunas || 0),
-        nilai_belum: Number(b.nilai_belum || 0),
-        tingkat_penagihan: totalTagihan > 0 ? Math.round((Number(b.lunas || 0) / totalTagihan) * 100) : 0,
-      },
-      pelanggan_baru: Number(plgBaru.rows[0]?.jumlah || 0),
-      tiket: {
-        total: Number(t.total || 0),
-        selesai: Number(t.selesai || 0),
-        tepat_waktu: Number(t.tepat_waktu || 0),
-        terlambat: Number(t.terlambat || 0),
-      },
-      piutang: {
-        total_piutang: Number(p.total_piutang || 0),
-        total_hutang: Number(p.total_hutang || 0),
-      },
-      dibuat_pada: new Date().toISOString(),
+    const laporan = require('../services/laporan.service');
+    const data = await laporan.hitungLaporanKeuangan(req.user.tenant_id, {
+      mode: req.query.mode,
+      periode: req.query.periode,
+      dari: req.query.dari,
+      sampai: req.query.sampai,
     });
+    res.json(data);
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }
@@ -1616,6 +1567,87 @@ router.delete('/keuangan/piutang/:id', requireRole('Super Admin', 'Admin Billing
       req.user.tenant_id,
     ]);
     res.json({ ok: true, message: 'Catatan piutang/hutang dihapus.' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: pesanAman(err) });
+  }
+});
+
+// POST /api/billing/kirim-kwitansi-wa
+// Mengirim gambar struk/kwitansi (base64 JPEG/PNG) ke WhatsApp pelanggan via antrean.
+router.post('/kirim-kwitansi-wa', requireRole('Super Admin', 'Admin Billing'), async (req, res) => {
+  try {
+    const tenantId = req.user.tenant_id;
+    const pelangganId = Number(req.body.pelanggan_id);
+    const imageDataUrl = String(req.body.image_base64 || req.body.image || '').trim();
+    if (!pelangganId) return res.status(400).json({ ok: false, error: 'ID Pelanggan tidak valid.' });
+
+    const m = imageDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,/i);
+    if (!m) {
+      return res.status(400).json({ ok: false, error: 'Gambar kwitansi tidak valid (harus JPEG/PNG/WEBP base64).' });
+    }
+    if (imageDataUrl.length > 6 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: 'Ukuran gambar kwitansi terlalu besar (maksimal ~4 MB).' });
+    }
+
+    const plgRes = await db.query(
+      'SELECT id, nama_ktp, no_hp, kode_pelanggan, id_psb, pppoe_user FROM pelanggan WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+      [pelangganId, tenantId]
+    );
+    if (plgRes.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Pelanggan tidak ditemukan.' });
+    }
+    const plg = plgRes.rows[0];
+    if (!String(plg.no_hp || '').trim()) {
+      return res.status(400).json({ ok: false, error: 'Nomor WhatsApp pelanggan belum diisi.' });
+    }
+
+    const billRes = await db
+      .query(
+        `SELECT no_invoice, total_tagihan, nominal, status_bayar
+           FROM billing_pelanggan
+          WHERE pelanggan_id = $1 AND tenant_id = $2
+          ORDER BY id DESC LIMIT 1`,
+        [pelangganId, tenantId]
+      )
+      .catch(() => ({ rows: [] }));
+    const bill = billRes.rows[0] || null;
+    const nominal = Number((bill && (bill.total_tagihan ?? bill.nominal)) || 0);
+    const brand = await getBranding(tenantId).catch(() => null);
+
+    const captionPotongan = [
+      `Kwitansi pembayaran internet ${String(plg.nama_ktp || '').trim()}`,
+      nominal > 0 ? `sebesar Rp ${nominal.toLocaleString('id-ID')}` : '',
+      'LUNAS. Terima kasih.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const caption = brand?.nama_isp ? `${captionPotongan}\n- ${brand.nama_isp}` : captionPotongan;
+
+    const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+    const queued = await waGateway.enqueueMessages(
+      [
+        {
+          pelanggan_id: plg.id,
+          nama: plg.nama_ktp,
+          no_hp: plg.no_hp,
+          pesan: caption,
+          media_data: imageDataUrl,
+          media_type: mime,
+        },
+      ],
+      tenantId
+    );
+
+    if (!queued) {
+      return res.status(400).json({ ok: false, error: 'Nomor WhatsApp pelanggan tidak valid.' });
+    }
+
+    res.json({
+      ok: true,
+      message: 'Kwitansi gambar masuk antrean WhatsApp. Pengiriman mengikuti jeda anti-spam gateway.',
+      queued,
+      caption,
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: pesanAman(err) });
   }

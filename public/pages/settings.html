@@ -182,6 +182,66 @@
         </div>
     </div>
 
+    <!-- 2B. PENGATURAN PEMBAYARAN & GRACE PERIODE -->
+    <div class="row g-3 mt-1">
+        <div class="col-12">
+            <div class="surface-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-emerald-soft text-emerald rounded-2 px-2 py-1"><i class="bi bi-credit-card-2-front-fill"></i></span>
+                        <span class="small fw-800 text-uppercase tracking-wide">2B. Pembayaran &amp; Grace Isolir</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary-solid" onclick="simpanPengaturanPembayaran()" id="btn-simpan-pembayaran">
+                        <i class="bi bi-floppy-fill me-1"></i>Simpan Pembayaran
+                    </button>
+                </div>
+
+                <form id="form-settings-pembayaran" class="psb-unified-form" onsubmit="event.preventDefault(); simpanPengaturanPembayaran();">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-600 mb-1">Nama Bank / E-Wallet</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-bank text-primary"></i></span>
+                                <input type="text" id="set-rek-bank" class="form-control" data-no-cap placeholder="Contoh: BRI / Mandiri / DANA">
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-600 mb-1">Nomor Rekening</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-hash text-primary"></i></span>
+                                <input type="text" id="set-rek-nomor" class="form-control mono-num" data-no-cap placeholder="Contoh: 012345678901">
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-600 mb-1">Atas Nama</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-person-badge text-primary"></i></span>
+                                <input type="text" id="set-rek-nama" class="form-control" data-no-cap placeholder="Contoh: Pandawa Network">
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small fw-600 mb-1">Grace Periode Isolir (hari)</label>
+                            <div class="input-group psb-input-group">
+                                <span class="input-group-text"><i class="bi bi-hourglass-split text-amber"></i></span>
+                                <input type="number" id="set-grace-hari" class="form-control mono-num" min="0" max="60" step="1" value="1">
+                            </div>
+                            <div class="form-text small text-muted-custom">Pelanggan diisolir otomatis setelah melewati jatuh tempo + grace (hari).</div>
+                        </div>
+                        <div class="col-12 col-md-8">
+                            <label class="form-label small fw-600 mb-1">URL / Upload Gambar QRIS</label>
+                            <div class="input-group psb-input-group mb-2">
+                                <span class="input-group-text"><i class="bi bi-qr-code text-primary"></i></span>
+                                <input type="text" id="set-qris-url" class="form-control" data-no-cap placeholder="https://... atau unggah gambar QRIS di bawah">
+                            </div>
+                            <input type="file" id="set-qris-file" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp">
+                            <div class="form-text small text-muted-custom">QRIS tampil di struk/invoice dan portal pelanggan. Maksimal 500 KB.</div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- 3. BACKUP DATABASE -->
     <div class="row g-3 mt-1">
         <div class="col-12">
@@ -191,9 +251,14 @@
                         <span class="badge bg-rose-soft text-rose rounded-2 px-2 py-1"><i class="bi bi-database-fill-down"></i></span>
                         <span class="small fw-800 text-uppercase tracking-wide">3. Backup Database</span>
                     </div>
-                    <button type="button" class="btn btn-sm btn-primary-solid" onclick="jalankanBackupSekarang()" id="btn-backup-now">
-                        <i class="bi bi-download me-1"></i>Backup Sekarang
-                    </button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-subtle" onclick="jalankanBackupTenant()" id="btn-backup-tenant">
+                            <i class="bi bi-database-down me-1"></i>Backup Data ISP Saya
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary-solid" onclick="jalankanBackupSekarang()" id="btn-backup-now">
+                            <i class="bi bi-download me-1"></i>Backup Sekarang
+                        </button>
+                    </div>
                 </div>
 
                 <div class="row g-2 mb-3">
@@ -232,6 +297,8 @@
                 </div>
 
                 <div id="bkp-hasil" class="small text-muted-custom mt-2 d-none"></div>
+                <div id="bkp-tenant-hasil" class="small text-muted-custom mt-2 d-none"></div>
+                <div id="bkp-tenant-daftar" class="small text-muted-custom mt-2"></div>
             </div>
         </div>
     </div>

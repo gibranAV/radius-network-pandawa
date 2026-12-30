@@ -154,7 +154,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-async function startServer() {
+async function startServer(opsi = {}) {
   try {
     await db.query("SELECT 1");
     logger.info({ database: process.env.DB_NAME }, "Terhubung ke PostgreSQL");
@@ -175,12 +175,16 @@ async function startServer() {
     await ensureAuditLogTable();
     await require("./services/monitoring.service").ensureMonitoringSchema();
     await require("./services/crypto.service").migrasiKredensial(db);
-    require("./services/backup.service").mulaiJadwalBackup();
-    startCronJobs();
+    if (opsi.cron !== false) {
+      require("./services/backup.service").mulaiJadwalBackup();
+      startCronJobs();
+    }
 
-    const server = app.listen(PORT, () => {
-      logger.info({ port: PORT }, "Server berjalan");
+    const port = opsi.port !== undefined ? opsi.port : PORT;
+    const server = app.listen(port, () => {
+      logger.info({ port }, "Server berjalan");
     });
+    return server;
 
     // Graceful shutdown agar koneksi selesai lebih dulu sebelum proses berhenti
     const matikan = (sinyal) => {
@@ -203,4 +207,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, startServer };
